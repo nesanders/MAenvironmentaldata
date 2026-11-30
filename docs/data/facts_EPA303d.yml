@@ -20,8 +20,8 @@ avg_net_tmdl_per_cycle: 25
 years_to_clear_backlog: 78
 year_backlog_cleared: 2100
 n_cso_mapped: 39
-n_cso_unique_wb: 56
-n_cso_not_matched: 17
+n_cso_unique_wb: 57
+n_cso_not_matched: 18
 vol_not_supporting_bgal: 16.2
 vol_not_matched_bgal: 4.4
 vol_total_bgal: 20.6
