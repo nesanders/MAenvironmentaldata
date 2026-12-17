@@ -46,7 +46,11 @@ DB_CANDIDATES = [
     os.path.join(REPO_ROOT, "AMEND.db"),
 ]
 
-GITHUB_MODELS_BASE = "https://models.inference.ai.azure.com"
+# GitHub Models endpoint. The old https://models.inference.ai.azure.com host no
+# longer resolves (every eval failed with a DNS error); the current endpoint
+# expects publisher-prefixed model IDs.
+GITHUB_MODELS_BASE = "https://models.github.ai/inference"
+GITHUB_MODELS_MODEL = "openai/gpt-4o-mini"
 MODEL = "gpt-4o-mini"
 
 
@@ -88,7 +92,7 @@ def _make_client():
     openai_key = os.environ.get("OPENAI_API_KEY")
 
     if github_token:
-        return OpenAI(base_url=GITHUB_MODELS_BASE, api_key=github_token), MODEL
+        return OpenAI(base_url=GITHUB_MODELS_BASE, api_key=github_token), GITHUB_MODELS_MODEL
     elif openai_key:
         return OpenAI(api_key=openai_key), MODEL
     else:
