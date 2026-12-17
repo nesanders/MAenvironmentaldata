@@ -124,7 +124,8 @@ jobs:
                   docs/data/facts_DEPenforce.yml \
                   docs/data/facts_ECOSbudgets.yml \
                   docs/data/facts_EPA303d.yml \
-                  docs/data/ts_update_dashboard.yml
+                  docs/data/ts_update_dashboard.yml \
+                  docs/assets/db_semantic_context.txt
           if git diff --staged --quiet; then
             echo "No changes — skipping PR."
             exit 0
