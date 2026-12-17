@@ -31,7 +31,7 @@ Each bill is classified by an LLM (**Gemini 2.5 Flash**), which reads the bill t
 
 As a secondary numeric feature, each bill also carries an embedding-based `env_relevance_score`: its full text (from the [MA Legislature OpenAPI](https://malegislature.gov/api/swagger)) is stripped of repeated legislative scaffolding, prepended with the title, truncated to 3,000 characters, and embedded with Google's **Gemini Embedding model** (`gemini-embedding-2`, 768-dim). The score is the differential cosine similarity to reference sets of known environmental vs. non-environmental bills. It is retained for ranking/analysis but is no longer the classification of record.
 
-**Data coverage note:** Bills from the two oldest legislative sessions (GC 183–184, 2005–2008) have no full text in the Legislature API and are often missing titles in the lobbying portal as well. These ~1,500 bills embed as zero vectors and are excluded from topic clustering (assigned `cluster_id = -1`). They are retained in the lobbying activity data but do not appear in the t-SNE visualization.
+**Data coverage note:** Bills from the two oldest legislative sessions (GC 184–185, 2005–2008) have no full text in the Legislature API and are often missing titles in the lobbying portal as well. These ~1,500 bills embed as zero vectors and are excluded from topic clustering (assigned `cluster_id = -1`). They are retained in the lobbying activity data but do not appear in the t-SNE visualization.
 
 Embeddings are stored in a Parquet file on Google Cloud Storage (`gs://openamend-data/MA_bill_embeddings.parquet`) alongside bill full text. The lightweight scored CSV (scores and cluster IDs only, no embeddings) is committed to this repository.
 
