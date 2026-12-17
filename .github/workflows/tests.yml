@@ -64,8 +64,8 @@ jobs:
     needs: fast
     runs-on: ubuntu-latest
     continue-on-error: true  # remove once baseline pass rate is established
+    timeout-minutes: 20  # a normal run takes 6-8 min
     permissions:
-      models: read
       pull-requests: write
       contents: read
     steps:
@@ -77,7 +77,7 @@ jobs:
           cache: pip
 
       - name: Install eval dependencies
-        run: pip install openai pytest pyyaml
+        run: pip install pytest pyyaml
 
       - name: Download AMEND.db from GCS
         run: |
@@ -86,8 +86,12 @@ jobs:
           echo "DB size: $(du -sh get_data/AMEND.db | cut -f1)"
 
       - name: Run semantic evals
+        # Needs a GROQ_API_KEY or OPENAI_API_KEY repository secret; without one
+        # every case is skipped. (GitHub Models no longer serves inference.)
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          EVAL_MODEL: ${{ vars.EVAL_MODEL }}
         run: pytest tests/test_semantic_evals.py -v --tb=short
 
       - name: Post eval summary as PR comment

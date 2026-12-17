@@ -87,7 +87,16 @@ TABLE_DESCRIPTIONS = {
         'Key fields: State (full name, e.g. "Massachusetts"), BudgetDetail (spending category, '
         'e.g. "Environmental Agency Budget", "Amount from Federal Government"), value (dollars), Year. '
         'Values are total dollar amounts, not per-capita. To compute per-capita spending, '
-        'join to Census_statepop on State name and divide by the population for that year.'
+        'join to Census_statepop on State name and divide by the population for that year. '
+        'IMPORTANT: the latest ECOS Year is \'2023\' (Census_statepop goes to 2024, but there is '
+        'no ECOS 2024). Year is TEXT and some values end in "_old" (superseded figures from an '
+        'earlier report): exclude them with Year NOT LIKE \'%_old\'. Each state has one row per '
+        'BudgetDetail per year, so filter to one category (usually '
+        'BudgetDetail = \'Environmental Agency Budget\') rather than summing all rows, which '
+        'mixes dollars and percents. Example: SELECT e.State, CAST(e.value AS REAL) / p."2023" '
+        'AS per_capita FROM ECOS_budgets e JOIN Census_statepop p ON p.State = e.State '
+        'WHERE e.Year = \'2023\' AND e.BudgetDetail = \'Environmental Agency Budget\' '
+        'ORDER BY per_capita DESC.'
     ),
     'MA_precipitation_daily': (
         'Daily precipitation averages across Massachusetts weather stations (NOAA ACIS). '
@@ -315,8 +324,9 @@ COLUMN_NOTES = {
     'MAEEADP_Enforcement': {
         'Town': 'ALL CAPS town name. Use UPPER() for filtering.',
         'EnforcementDate': 'Format: YYYY-MM-DD string.',
-        'PenaltyAssessed': 'Penalty in dollars. Many rows are 0 (non-monetary actions).',
-        'Program': 'Regulatory program (e.g. Wetlands, Waterways, Air, Solid Waste).',
+        'PenaltyAssessed': 'Penalty in dollars. NULL or 0 for non-monetary actions.',
+        'Program': 'Only two values: "REGULATED ACTIVITY(S)" and "WATER SUPPLY/DRINKING WATER". '
+                   'Every row is a MassDEP action, so do NOT filter on Program to select DEP.',
         'FacilityId': 'Joins to MAEEADP_Facility.Id.',
     },
     'MAEEADP_Facility': {

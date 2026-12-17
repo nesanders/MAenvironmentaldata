@@ -9,14 +9,14 @@ Two-pass evaluation per case:
 
 Context sent to the model: only the "Global Data Notes" and "Key Join Relationships"
 sections of db_semantic_context.txt (everything before the "Table Schemas" divider).
-GitHub Models free tier has a hard 8000-token limit across all models; the full context
+The full context
 is ~20k tokens. The global notes + join relationships section (~1000 tokens) is what
 actually governs SQL correctness for our eval cases — it contains the ALL CAPS warnings,
 preferred table guidance, date format notes, and join pattern examples. If someone changes
 these sections in generate_semantic_context.py, the evals will catch it.
 
 Requires:
-  - GITHUB_TOKEN env var with models:read scope (or OPENAI_API_KEY as fallback)
+  - GROQ_API_KEY (preferred; model overridable with EVAL_MODEL) or OPENAI_API_KEY
   - AMEND.db at get_data/AMEND.db or downloadable from GCS
 
 Run with:
@@ -46,7 +46,14 @@ DB_CANDIDATES = [
     os.path.join(REPO_ROOT, "AMEND.db"),
 ]
 
-GITHUB_MODELS_BASE = "https://models.inference.ai.azure.com"
+# Eval providers, tried in order. GitHub Models is no longer usable: the old
+# models.inference.ai.azure.com host does not resolve, and as of Dec 2026
+# models.github.ai answers every path (even nonexistent ones) with a plain-text
+# "200 OK". Groq comes first because it is the AI Analysis page's default provider.
+# (llama-3.3-70b-versatile was removed from Groq by Dec 2026.)
+GROQ_BASE = "https://api.groq.com/openai/v1"
+GROQ_MODEL = os.environ.get("EVAL_MODEL") or "openai/gpt-oss-120b"
+OPENAI_BASE = "https://api.openai.com/v1"
 MODEL = "gpt-4o-mini"
 
 
@@ -78,21 +85,90 @@ def _semantic_context_hash():
         return hashlib.sha256(f.read()).hexdigest()[:12]
 
 
+class _ChatClient:
+    """Minimal OpenAI-compatible chat client over urllib.
+
+    The openai SDK silently returned a bare string when GitHub Models sent a
+    non-JSON body, hiding the real error. This raises with the HTTP status and
+    body instead, and needs no extra dependency.
+    """
+
+    def __init__(self, base_url, api_key):
+        self.base_url = base_url.rstrip("/")
+        self.api_key = api_key
+
+    def list_models(self):
+        """Model IDs the provider offers (for error messages); [] on failure."""
+        import urllib.request
+        req = urllib.request.Request(self.base_url + "/models", headers={
+            "Authorization": "Bearer " + self.api_key, "User-Agent": "amend-semantic-evals/1.0"})
+        try:
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                return sorted(m["id"] for m in json.loads(resp.read())["data"])
+        except Exception as e:  # noqa: BLE001 - diagnostics only
+            return [f"(could not list models: {e})"]
+
+    def chat(self, model, messages, temperature=0, max_tokens=800):
+        import urllib.error
+        import urllib.request
+        payload = {"model": model, "messages": messages,
+                   "temperature": temperature, "max_tokens": max_tokens}
+        if "gpt-oss" in model:
+            # Reasoning model: its hidden reasoning counts against max_tokens,
+            # and a small budget leaves the visible answer empty.
+            payload["reasoning_effort"] = "low"
+        body = json.dumps(payload).encode()
+        req = urllib.request.Request(
+            self.base_url + "/chat/completions", data=body, method="POST",
+            headers={"Content-Type": "application/json",
+                     "Authorization": "Bearer " + self.api_key,
+                     # Groq's Cloudflare front end rejects urllib's default
+                     # "Python-urllib/x.y" agent (403, error code 1010).
+                     "User-Agent": "amend-semantic-evals/1.0"})
+        for attempt in range(4):
+            try:
+                with urllib.request.urlopen(req, timeout=120) as resp:
+                    raw = resp.read().decode("utf-8", "replace")
+                    status = resp.status
+                break
+            except urllib.error.HTTPError as e:
+                raw = e.read().decode("utf-8", "replace")
+                status = e.code
+                if status == 429 and attempt < 3:  # free-tier rate limit
+                    try:
+                        wait = float(e.headers.get("Retry-After") or 20)
+                    except ValueError:
+                        wait = 20
+                    if wait > 60:
+                        # A long wait means a daily quota is used up; waiting would
+                        # just hang the job. Fail now with the provider's message.
+                        raise RuntimeError(
+                            f"LLM rate limit from {self.base_url} asks to wait {wait:.0f}s "
+                            f"(daily quota used up?): {raw[:300]}")
+                    time.sleep(wait)
+                    continue
+                break
+        if status != 200:
+            hint = ""
+            if "model_not_found" in raw or "does not exist" in raw:
+                hint = "\nAvailable models: " + ", ".join(self.list_models())
+            raise RuntimeError(f"LLM HTTP {status} from {self.base_url}: {raw[:500]}{hint}")
+        try:
+            return json.loads(raw)["choices"][0]["message"]["content"] or ""
+        except (ValueError, KeyError, IndexError, TypeError):
+            raise RuntimeError(f"Unexpected LLM response from {self.base_url}: {raw[:500]}")
+
+
+EVAL_MODEL = [MODEL]  # set by the llm_client fixture; recorded in summary.json
+
+
 def _make_client():
-    try:
-        from openai import OpenAI
-    except ImportError:
-        pytest.skip("openai package not installed")
-
-    github_token = os.environ.get("GITHUB_TOKEN")
-    openai_key = os.environ.get("OPENAI_API_KEY")
-
-    if github_token:
-        return OpenAI(base_url=GITHUB_MODELS_BASE, api_key=github_token), MODEL
-    elif openai_key:
-        return OpenAI(api_key=openai_key), MODEL
-    else:
-        pytest.skip("No GITHUB_TOKEN or OPENAI_API_KEY set — skipping evals")
+    """Return (client, model) for the first configured provider."""
+    if os.environ.get("GROQ_API_KEY"):
+        return _ChatClient(GROQ_BASE, os.environ["GROQ_API_KEY"]), GROQ_MODEL
+    if os.environ.get("OPENAI_API_KEY"):
+        return _ChatClient(OPENAI_BASE, os.environ["OPENAI_API_KEY"]), os.environ.get("EVAL_MODEL") or MODEL
+    pytest.skip("No GROQ_API_KEY or OPENAI_API_KEY set — skipping evals")
 
 
 def _extract_sql(text):
@@ -108,10 +184,10 @@ def _extract_sql(text):
 
 
 def _generate_sql(client, model, semantic_context, question):
-    response = client.chat.completions.create(
+    return client.chat(
         model=model,
         temperature=0,
-        max_tokens=800,
+        max_tokens=4000,
         messages=[
             {
                 "role": "system",
@@ -127,14 +203,13 @@ def _generate_sql(client, model, semantic_context, question):
             },
         ],
     )
-    return response.choices[0].message.content
 
 
 def _judge_sql(client, model, question, sql, rubric, schema_excerpt):
-    response = client.chat.completions.create(
+    raw = client.chat(
         model=model,
         temperature=0,
-        max_tokens=300,
+        max_tokens=2000,
         messages=[
             {
                 "role": "system",
@@ -157,7 +232,7 @@ def _judge_sql(client, model, question, sql, rubric, schema_excerpt):
             },
         ],
     )
-    raw = response.choices[0].message.content.strip()
+    raw = raw.strip()
     # Strip markdown code block if present
     raw = re.sub(r"```(?:json)?\s*\n?", "", raw).strip("`").strip()
     try:
@@ -239,6 +314,7 @@ def db_path():
 @pytest.fixture(scope="session")
 def llm_client():
     client, model = _make_client()
+    EVAL_MODEL[0] = model
     return client, model
 
 
@@ -341,8 +417,8 @@ def write_summary(all_results):
 
     summary = {
         "run_at": datetime.datetime.utcnow().isoformat() + "Z",
-        "model": MODEL,
-        "judge_model": MODEL,
+        "model": EVAL_MODEL[0],
+        "judge_model": EVAL_MODEL[0],
         "semantic_context_hash": _semantic_context_hash(),
         "results": all_results,
         "summary": {
