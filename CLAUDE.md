@@ -217,6 +217,8 @@ cd get_data
 conda run -n amend_python python generate_semantic_context.py
 ```
 
+**Keep it lean** — the context is sent to the LLM with every question. `generate_semantic_context.py` renders a compact `CREATE TABLE` from `PRAGMA table_info` (pandas `index` / `Unnamed: 0` columns hidden), 3 sample rows of at most 12 columns with cells truncated to 40 chars, and auto value lists (≤12 values) only for genuinely categorical columns. It skips columns whose values are numbers stored as text, and near-unique columns. Knobs: `SAMPLE_ROWS`, `SAMPLE_MAX_COLS`, `CELL_MAX_CHARS`, `AUTO_NOTE_MAX_VALUES`, `HIDDEN_COLS`. Put worked query examples that concern one dataset in `TABLE_QUERY_PATTERNS[<table>]`, which renders inside that table's section, rather than in `JOIN_RELATIONSHIPS`, which goes in the global preamble sent with every question. Lobbying examples live there.
+
 **When adding or changing a data source:**
 1. Update `TABLE_DESCRIPTIONS` and `COLUMN_NOTES` in `get_data/generate_semantic_context.py`
 2. Run `generate_semantic_context.py` to update `docs/assets/db_semantic_context.txt`
