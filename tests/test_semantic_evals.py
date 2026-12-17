@@ -49,9 +49,10 @@ DB_CANDIDATES = [
 # Eval providers, tried in order. GitHub Models is no longer usable: the old
 # models.inference.ai.azure.com host does not resolve, and as of Dec 2026
 # models.github.ai answers every path (even nonexistent ones) with a plain-text
-# "200 OK". Groq comes first because it is the AI Analysis page's default.
+# "200 OK". Groq comes first because it is the AI Analysis page's default provider.
+# (llama-3.3-70b-versatile was removed from Groq by Dec 2026.)
 GROQ_BASE = "https://api.groq.com/openai/v1"
-GROQ_MODEL = os.environ.get("EVAL_MODEL") or "llama-3.3-70b-versatile"
+GROQ_MODEL = os.environ.get("EVAL_MODEL") or "openai/gpt-oss-120b"
 OPENAI_BASE = "https://api.openai.com/v1"
 MODEL = "gpt-4o-mini"
 
