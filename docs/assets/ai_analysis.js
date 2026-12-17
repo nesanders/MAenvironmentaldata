@@ -49,7 +49,7 @@ function normalizeGeneratedSql(sql) {
 const PROVIDER_CONFIG = {
   groq: {
     endpoint: 'https://api.groq.com/openai/v1/chat/completions',
-    defaultModel: 'llama-3.3-70b-versatile',
+    defaultModel: 'openai/gpt-oss-120b',
     format: 'openai',
   },
   openai: {
@@ -377,10 +377,24 @@ function setDBError(message) {
 
 // ─── Settings Management ──────────────────────────────────────────────────────
 
+// Model IDs providers have removed. A saved setting naming one of these is
+// treated as unset, so returning users get the current default instead of a
+// "model does not exist" error. (Groq dropped both Llama models by Dec 2026.)
+const RETIRED_MODELS = ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant'];
+
 function loadSettings() {
+  var savedModel = localStorage.getItem('ai_model');
+  if (RETIRED_MODELS.indexOf(savedModel) >= 0) {
+    savedModel = null;
+    localStorage.removeItem('ai_model');
+    if (RETIRED_MODELS.indexOf(localStorage.getItem('ai_model_custom')) >= 0) {
+      localStorage.removeItem('ai_model_custom');
+    }
+  }
+  var provider = localStorage.getItem('ai_provider') || DEFAULTS.provider;
   return {
-    provider: localStorage.getItem('ai_provider') || DEFAULTS.provider,
-    model: localStorage.getItem('ai_model') || DEFAULTS.model,
+    provider: provider,
+    model: savedModel || PROVIDER_CONFIG[provider].defaultModel,
     apiKey: localStorage.getItem('ai_api_key') || DEFAULTS.apiKey,
     useExtendedContext: localStorage.getItem('ai_use_extended_context') === 'true',
   };
@@ -1892,6 +1906,7 @@ if (typeof module !== 'undefined' && module.exports) {
     formatCatalog: formatCatalog,
     validateTableSelection: validateTableSelection,
     missingTableFromError: missingTableFromError,
+    loadSettings: loadSettings,
     buildTableSelectionPrompt: buildTableSelectionPrompt,
     _state: STATE,
   };
