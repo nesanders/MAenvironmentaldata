@@ -104,7 +104,10 @@ class _ChatClient:
         req = urllib.request.Request(
             self.base_url + "/chat/completions", data=body, method="POST",
             headers={"Content-Type": "application/json",
-                     "Authorization": "Bearer " + self.api_key})
+                     "Authorization": "Bearer " + self.api_key,
+                     # Groq's Cloudflare front end rejects urllib's default
+                     # "Python-urllib/x.y" agent (403, error code 1010).
+                     "User-Agent": "amend-semantic-evals/1.0"})
         for attempt in range(4):
             try:
                 with urllib.request.urlopen(req, timeout=120) as resp:
