@@ -39,7 +39,7 @@ All fetch scripts are run from `get_data/`:
 5. `get_eea_dp_cso.py` — EEA CSO discharge incidents (separate API endpoint)
 5.5. `get_ATTAINS_303d.py` — EPA 303(d) impaired waters from MassGIS shapefiles (biennial data; exits early if all cycles already cached)
 6. `validate_data.py` — schema + row-count checks; writes `docs/data/data_stats.yml`
-7. `assemble_db.py` — builds `AMEND.db` SQLite, uploads to `gs://openamend-data/amend.db`, and regenerates `docs/assets/db_semantic_context.txt`
+7. `assemble_db.py` — builds `AMEND.db` SQLite, uploads to `gs://openamend-data/amend.db`, regenerates `docs/assets/db_semantic_context.txt`, and exports every table to Parquet (`export_parquet.py`, see below)
 
 Scripts that are **not** part of automated runs:
 - `get_SSAWages.py` — Attempts to fetch SSA Average Wage Index (currently blocked by ssa.gov 403). Cached CSV is used as fallback.
@@ -55,7 +55,9 @@ The `get_DEP_staff_SODA.py` script reads credentials from `get_data/SECRET_SODA_
 - Bucket: `gs://openamend-data` — public read, stores the SQLite DB and large CSVs
 - Service account key stored in GitHub secret `GCP_SA_KEY`
 
-To update CORS on the bucket:
+**Parquet export** (for in-browser querying with DuckDB-WASM): `assemble_db.py` calls `export_parquet.py`, which writes one zstd Parquet file per table (~41 MB in total; pandas `index` / `Unnamed: 0` columns dropped; a column whose SQLite values don't fit its declared type is exported as text). Each build is uploaded to a new immutable folder `gs://openamend-data/parquet/<UTC timestamp>/` (cached for a year), then `parquet/manifest.json` (no-cache) is replaced to point at it; it lists each table's file, row count, columns and size. The newest 4 versions are kept, plus the first version of each 2-month period as a permanent archive (`versions_to_delete()`; ~30 snapshots after 5 years). Readers should always start from `parquet/manifest.json` and use its `base_url`. A Parquet upload failure only emits a `::warning::`, since the DB is already uploaded. Run standalone: `python export_parquet.py AMEND.db parquet`.
+
+To update CORS on the bucket (the config allows `Range` requests and exposes `Content-Range`, which DuckDB-WASM needs):
 ```bash
 bash set_cors_gsutil.sh
 ```
