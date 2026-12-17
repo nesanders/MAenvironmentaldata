@@ -9,14 +9,14 @@ Two-pass evaluation per case:
 
 Context sent to the model: only the "Global Data Notes" and "Key Join Relationships"
 sections of db_semantic_context.txt (everything before the "Table Schemas" divider).
-GitHub Models free tier has a hard 8000-token limit across all models; the full context
+The full context
 is ~20k tokens. The global notes + join relationships section (~1000 tokens) is what
 actually governs SQL correctness for our eval cases — it contains the ALL CAPS warnings,
 preferred table guidance, date format notes, and join pattern examples. If someone changes
 these sections in generate_semantic_context.py, the evals will catch it.
 
 Requires:
-  - GITHUB_TOKEN env var with models:read scope (or OPENAI_API_KEY as fallback)
+  - GROQ_API_KEY (preferred; model overridable with EVAL_MODEL) or OPENAI_API_KEY
   - AMEND.db at get_data/AMEND.db or downloadable from GCS
 
 Run with:
@@ -46,11 +46,13 @@ DB_CANDIDATES = [
     os.path.join(REPO_ROOT, "AMEND.db"),
 ]
 
-# GitHub Models endpoint. The old https://models.inference.ai.azure.com host no
-# longer resolves (every eval failed with a DNS error); the current endpoint
-# expects publisher-prefixed model IDs.
-GITHUB_MODELS_BASE = "https://models.github.ai/inference"
-GITHUB_MODELS_MODEL = "openai/gpt-4o-mini"
+# Eval providers, tried in order. GitHub Models is no longer usable: the old
+# models.inference.ai.azure.com host does not resolve, and as of Dec 2026
+# models.github.ai answers every path (even nonexistent ones) with a plain-text
+# "200 OK". Groq comes first because it is the AI Analysis page's default.
+GROQ_BASE = "https://api.groq.com/openai/v1"
+GROQ_MODEL = os.environ.get("EVAL_MODEL") or "llama-3.3-70b-versatile"
+OPENAI_BASE = "https://api.openai.com/v1"
 MODEL = "gpt-4o-mini"
 
 
@@ -124,15 +126,16 @@ class _ChatClient:
             raise RuntimeError(f"Unexpected LLM response from {self.base_url}: {raw[:500]}")
 
 
+EVAL_MODEL = [MODEL]  # set by the llm_client fixture; recorded in summary.json
+
+
 def _make_client():
-    github_token = os.environ.get("GITHUB_TOKEN")
-    openai_key = os.environ.get("OPENAI_API_KEY")
-    if github_token:
-        return _ChatClient(GITHUB_MODELS_BASE, github_token), GITHUB_MODELS_MODEL
-    elif openai_key:
-        return _ChatClient("https://api.openai.com/v1", openai_key), MODEL
-    else:
-        pytest.skip("No GITHUB_TOKEN or OPENAI_API_KEY set — skipping evals")
+    """Return (client, model) for the first configured provider."""
+    if os.environ.get("GROQ_API_KEY"):
+        return _ChatClient(GROQ_BASE, os.environ["GROQ_API_KEY"]), GROQ_MODEL
+    if os.environ.get("OPENAI_API_KEY"):
+        return _ChatClient(OPENAI_BASE, os.environ["OPENAI_API_KEY"]), os.environ.get("EVAL_MODEL") or MODEL
+    pytest.skip("No GROQ_API_KEY or OPENAI_API_KEY set — skipping evals")
 
 
 def _extract_sql(text):
@@ -278,6 +281,7 @@ def db_path():
 @pytest.fixture(scope="session")
 def llm_client():
     client, model = _make_client()
+    EVAL_MODEL[0] = model
     return client, model
 
 
@@ -380,8 +384,8 @@ def write_summary(all_results):
 
     summary = {
         "run_at": datetime.datetime.utcnow().isoformat() + "Z",
-        "model": MODEL,
-        "judge_model": MODEL,
+        "model": EVAL_MODEL[0],
+        "judge_model": EVAL_MODEL[0],
         "semantic_context_hash": _semantic_context_hash(),
         "results": all_results,
         "summary": {
