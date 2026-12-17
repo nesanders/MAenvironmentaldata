@@ -111,8 +111,13 @@ class _ChatClient:
     def chat(self, model, messages, temperature=0, max_tokens=800):
         import urllib.error
         import urllib.request
-        body = json.dumps({"model": model, "messages": messages,
-                           "temperature": temperature, "max_tokens": max_tokens}).encode()
+        payload = {"model": model, "messages": messages,
+                   "temperature": temperature, "max_tokens": max_tokens}
+        if "gpt-oss" in model:
+            # Reasoning model: its hidden reasoning counts against max_tokens,
+            # and a small budget leaves the visible answer empty.
+            payload["reasoning_effort"] = "low"
+        body = json.dumps(payload).encode()
         req = urllib.request.Request(
             self.base_url + "/chat/completions", data=body, method="POST",
             headers={"Content-Type": "application/json",
@@ -139,7 +144,7 @@ class _ChatClient:
                 hint = "\nAvailable models: " + ", ".join(self.list_models())
             raise RuntimeError(f"LLM HTTP {status} from {self.base_url}: {raw[:500]}{hint}")
         try:
-            return json.loads(raw)["choices"][0]["message"]["content"]
+            return json.loads(raw)["choices"][0]["message"]["content"] or ""
         except (ValueError, KeyError, IndexError, TypeError):
             raise RuntimeError(f"Unexpected LLM response from {self.base_url}: {raw[:500]}")
 
@@ -172,7 +177,7 @@ def _generate_sql(client, model, semantic_context, question):
     return client.chat(
         model=model,
         temperature=0,
-        max_tokens=800,
+        max_tokens=4000,
         messages=[
             {
                 "role": "system",
@@ -194,7 +199,7 @@ def _judge_sql(client, model, question, sql, rubric, schema_excerpt):
     raw = client.chat(
         model=model,
         temperature=0,
-        max_tokens=300,
+        max_tokens=2000,
         messages=[
             {
                 "role": "system",

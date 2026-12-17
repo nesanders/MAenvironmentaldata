@@ -22,11 +22,12 @@ def format_comment(summary_data):
     hard_rate = s.get("hard_pass_rate", 0)
     status_icon = "✅" if s["fatal_failures"] == 0 and hard_rate >= 0.80 else "❌"
 
+    model = summary_data.get("model") or summary_data.get("judge_model") or "the eval model"
     lines = [
         f"## {status_icon} Semantic Eval Results",
         "",
         "Each eval sends a natural-language question plus the relevant table schemas from "
-        "`db_semantic_context.txt` to `gpt-4o-mini`, executes the generated SQL against "
+        f"`db_semantic_context.txt` to `{model}`, executes the generated SQL against "
         "`AMEND.db`, then scores it with a second LLM call using a per-case rubric. "
         "Hard pass = SQL ran and returned rows without hitting any known anti-patterns. "
         "Fatal = judge determined the query would return wrong or misleading results.",
