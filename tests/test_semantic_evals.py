@@ -96,6 +96,17 @@ class _ChatClient:
         self.base_url = base_url.rstrip("/")
         self.api_key = api_key
 
+    def list_models(self):
+        """Model IDs the provider offers (for error messages); [] on failure."""
+        import urllib.request
+        req = urllib.request.Request(self.base_url + "/models", headers={
+            "Authorization": "Bearer " + self.api_key, "User-Agent": "amend-semantic-evals/1.0"})
+        try:
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                return sorted(m["id"] for m in json.loads(resp.read())["data"])
+        except Exception as e:  # noqa: BLE001 - diagnostics only
+            return [f"(could not list models: {e})"]
+
     def chat(self, model, messages, temperature=0, max_tokens=800):
         import urllib.error
         import urllib.request
@@ -122,7 +133,10 @@ class _ChatClient:
                     continue
                 break
         if status != 200:
-            raise RuntimeError(f"LLM HTTP {status} from {self.base_url}: {raw[:500]}")
+            hint = ""
+            if "model_not_found" in raw or "does not exist" in raw:
+                hint = "\nAvailable models: " + ", ".join(self.list_models())
+            raise RuntimeError(f"LLM HTTP {status} from {self.base_url}: {raw[:500]}{hint}")
         try:
             return json.loads(raw)["choices"][0]["message"]["content"]
         except (ValueError, KeyError, IndexError, TypeError):
