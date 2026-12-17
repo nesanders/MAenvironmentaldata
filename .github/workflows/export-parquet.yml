@@ -1,0 +1,53 @@
+name: Export Parquet (manual)
+
+# Re-exports the current gs://openamend-data/amend.db to Parquet and uploads
+# it, without re-running the data pipeline. The weekly update does this as part
+# of assemble_db.py; use this to publish a build on demand.
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: update-weekly  # never overlap with the weekly upload
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install pyarrow==$(grep -i '^pyarrow==' requirements-ci.txt | cut -d= -f3)
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - name: Set up Cloud SDK (provides gsutil)
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Download current AMEND.db
+        working-directory: get_data
+        run: curl -sfL https://storage.googleapis.com/openamend-data/amend.db -o AMEND.db
+
+      - name: Export and upload Parquet
+        working-directory: get_data
+        run: |
+          python - <<'PY'
+          import export_parquet
+          m = export_parquet.export_all('AMEND.db', 'parquet')
+          export_parquet.upload_parquet('parquet', m)
+          PY
