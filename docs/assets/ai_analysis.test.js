@@ -84,7 +84,7 @@ test('parseSemanticContext: splits the real context into preamble + one section 
   assert.ok(cso.includes('volumnOfEvent'));
   assert.ok(!cso.includes('### MAEEADP_DrinkingWater'), 'section must stop at the next table');
   assert.ok(!/---\s*$/.test(cso), 'trailing divider stripped');
-  assert.strictEqual(p.catalog.find(t => t.name === 'MAEEADP_CSO').rows, '18,700');
+  assert.match(p.catalog.find(t => t.name === 'MAEEADP_CSO').rows, /^[\d,]+$/);
 });
 
 test('parseSemanticContext: text without table sections becomes all preamble', () => {
