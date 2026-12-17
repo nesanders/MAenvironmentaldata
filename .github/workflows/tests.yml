@@ -64,6 +64,7 @@ jobs:
     needs: fast
     runs-on: ubuntu-latest
     continue-on-error: true  # remove once baseline pass rate is established
+    timeout-minutes: 20  # a normal run takes 6-8 min
     permissions:
       pull-requests: write
       contents: read

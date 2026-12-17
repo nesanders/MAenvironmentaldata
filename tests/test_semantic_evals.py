@@ -135,7 +135,17 @@ class _ChatClient:
                 raw = e.read().decode("utf-8", "replace")
                 status = e.code
                 if status == 429 and attempt < 3:  # free-tier rate limit
-                    time.sleep(int(e.headers.get("Retry-After") or 20))
+                    try:
+                        wait = float(e.headers.get("Retry-After") or 20)
+                    except ValueError:
+                        wait = 20
+                    if wait > 60:
+                        # A long wait means a daily quota is used up; waiting would
+                        # just hang the job. Fail now with the provider's message.
+                        raise RuntimeError(
+                            f"LLM rate limit from {self.base_url} asks to wait {wait:.0f}s "
+                            f"(daily quota used up?): {raw[:300]}")
+                    time.sleep(wait)
                     continue
                 break
         if status != 200:
