@@ -201,7 +201,7 @@ Dashboard includes italicized notes where data is static (budget, ECOS, seniorit
 
 The AI Analysis page (`docs/ai_analysis.html`) lets users ask natural-language questions. The LLM generates SQL, executes it client-side via the existing sql.js Web Worker, and renders results with Plotly.
 
-**Supported providers:** Groq (default, free), OpenAI, Google Gemini. Anthropic Claude is excluded — no browser CORS support.
+**Supported providers:** Groq (default, free; default model `openai/gpt-oss-120b` — Groq removed the Llama 3.x models by Dec 2026, and `RETIRED_MODELS` in `ai_analysis.js` resets saved settings that name a removed model), OpenAI, Google Gemini. Anthropic Claude is excluded — no browser CORS support.
 
 ### Semantic context
 
