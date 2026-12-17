@@ -35,7 +35,8 @@ HIDDEN_COLS = {'index', 'Unnamed: 0'}
 ROW_GROUP_SIZE = 50_000
 FETCH_SIZE = 50_000
 COMPRESSION = 'zstd'
-KEEP_VERSIONS = 4  # older versions are deleted from GCS after an upload
+KEEP_VERSIONS = 4  # newest versions always kept on GCS
+ARCHIVE_MONTHS = 2  # plus the first version of every 2-month period, forever
 
 # SQLite declared type (upper-cased) -> Arrow type. Anything else is text.
 _TYPE_MAP = {
@@ -171,15 +172,38 @@ def upload_parquet(out_root, manifest):
     prune_old_versions()
 
 
+def versions_to_delete(names, keep=KEEP_VERSIONS, archive_months=ARCHIVE_MONTHS):
+    """Retention policy, given version folder names ("20261217T151555Z").
+
+    Keeps the newest `keep` versions (so a page that loaded an older manifest
+    can finish its queries) and, as a permanent archive, the earliest version
+    in each `archive_months`-month period (Jan-Feb, Mar-Apr, ... for 2).
+    Names that are not version timestamps are never deleted."""
+    parsed = []
+    for name in names:
+        try:
+            parsed.append((datetime.datetime.strptime(name, '%Y%m%dT%H%M%SZ'), name))
+        except ValueError:
+            continue
+    parsed.sort()
+    keep_names = {name for _, name in parsed[-keep:]} if keep else set()
+    seen_periods = set()
+    for ts, name in parsed:
+        period = (ts.year, (ts.month - 1) // archive_months)
+        if period not in seen_periods:
+            seen_periods.add(period)
+            keep_names.add(name)
+    return [name for _, name in parsed if name not in keep_names]
+
+
 def prune_old_versions(keep=KEEP_VERSIONS):
-    """Delete all but the newest `keep` version folders. The previous versions are
-    kept so a page that loaded an older manifest can finish its queries."""
+    """Apply versions_to_delete() to the version folders on GCS."""
     listing = subprocess.run(['gsutil', 'ls', f'{GCS_BUCKET}/parquet/'],
                              check=True, capture_output=True, text=True).stdout.split()
-    versions = sorted(u for u in listing if u.endswith('/'))  # timestamps sort by age
-    for url in versions[:-keep]:
-        print(f'Deleting old Parquet export {url}')
-        _gsutil('-m', '-q', 'rm', '-r', url)
+    folders = {u.rstrip('/').rsplit('/', 1)[-1]: u for u in listing if u.endswith('/')}
+    for name in versions_to_delete(list(folders), keep=keep):
+        print(f'Deleting old Parquet export {folders[name]}')
+        _gsutil('-m', '-q', 'rm', '-r', folders[name])
 
 
 if __name__ == '__main__':

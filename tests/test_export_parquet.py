@@ -80,3 +80,28 @@ def test_row_groups_are_bounded(tmp_path, monkeypatch):
     f = pq.ParquetFile(tmp_path / "v1" / "big.parquet")
     assert f.metadata.num_rows == 55
     assert max(f.metadata.row_group(i).num_rows for i in range(f.metadata.num_row_groups)) <= 10
+
+
+def test_retention_keeps_newest_and_one_per_two_months():
+    # Weekly builds, Jan 2027 through mid-May 2027
+    import datetime
+    start = datetime.datetime(2027, 1, 4, 6, 0, 0)
+    names = [(start + datetime.timedelta(weeks=i)).strftime("%Y%m%dT%H%M%SZ") for i in range(19)]
+    deleted = set(export_parquet.versions_to_delete(names + ["manifest.json", "junk"], keep=4))
+    kept = sorted(set(names) - deleted)
+    # newest 4 always kept
+    assert set(names[-4:]) <= set(kept)
+    # first build of Jan-Feb and of Mar-Apr kept; May-Jun's first is among the newest 4
+    assert "20270104T060000Z" in kept
+    assert "20270301T060000Z" in kept
+    assert len(kept) == 6
+    # anything that is not a version timestamp is never touched
+    assert "manifest.json" not in deleted and "junk" not in deleted
+
+
+def test_retention_five_years_of_weekly_builds():
+    import datetime
+    start = datetime.datetime(2027, 1, 4, 6, 0, 0)
+    names = [(start + datetime.timedelta(weeks=i)).strftime("%Y%m%dT%H%M%SZ") for i in range(5 * 52)]
+    kept = len(names) - len(export_parquet.versions_to_delete(names, keep=4))
+    assert kept == 30 + 4  # 30 two-month archives (5 years x 6) + the 4 newest
