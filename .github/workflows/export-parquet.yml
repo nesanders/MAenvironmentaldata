@@ -2,7 +2,8 @@ name: Export Parquet (manual)
 
 # Re-exports the current gs://openamend-data/amend.db to Parquet and uploads
 # it, without re-running the data pipeline. The weekly update does this as part
-# of assemble_db.py; use this to publish a build on demand.
+# of assemble_db.py; use this to publish a build on demand. It also refreshes
+# the mirror of the DuckDB-WASM extensions (get_data/mirror_duckdb_extensions.sh).
 
 on:
   workflow_dispatch:
@@ -51,3 +52,7 @@ jobs:
           m = export_parquet.export_all('AMEND.db', 'parquet')
           export_parquet.upload_parquet('parquet', m)
           PY
+
+      - name: Mirror DuckDB-WASM extensions
+        working-directory: get_data
+        run: bash mirror_duckdb_extensions.sh
