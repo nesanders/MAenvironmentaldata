@@ -14,6 +14,8 @@ const STATE = {
   pendingWorkerResolve: null,
   pendingWorkerReject: null,
   conversationHistory: [],   // [{role, content}] for multi-turn context
+  parsedContext: null,       // parseSemanticContext(semanticContext), built lazily
+  lastSelectedTables: [],    // tables used by the previous turn (for follow-ups)
 };
 
 const ARTIFACT_STORE = {}; // { [id]: { question, sql, queryResults, chartSpec, answerText } }
@@ -26,11 +28,16 @@ const WRITE_BLOCK_RE = /\b(INSERT|UPDATE|DELETE|DROP|CREATE|ALTER|TRUNCATE)\b/i;
 // Max automatic SQL repair attempts: on a SQLite error we feed the failing SQL +
 // error back to the model to correct, up to this many times, before giving up.
 const MAX_SQL_RETRIES = 3;
+// Table selection: rather than sending the full ~125 KB semantic context (~35k
+// tokens, more than Groq's free tier accepts in one request) with every call, a
+// cheap first call picks the relevant tables from a one-line-per-table catalog,
+// and only those schema sections are sent for SQL generation.
+const MAX_SELECTED_TABLES = 6;
 
 // Build marker — bump when changing this file so a loaded page can be identified
 // (logged to console and shown next to the DB-status line). Lets you confirm the
 // browser is running the current JS rather than a cached/older build.
-const AI_BUILD = 'sql-compat-retry+diagnostics+models+jsonfix · 2026-07-21';
+const AI_BUILD = 'table-selection · 2026-12-17';
 
 // Normalize model-generated SQL before execution. Currently quotes the reserved
 // word "index" (a pandas artifact column) when it appears outside string
@@ -98,15 +105,34 @@ const GEO_CACHE = {};
 function initWorker() {
   // Worker path relative to page root — ai_analysis.html is at docs/
   STATE.worker = new Worker('assets/worker.sql.js');
+  // The bundled worker.sql.js *throws* on a SQL error instead of posting a
+  // reply, so errors arrive here. Settle the pending call and clear the busy
+  // flag (otherwise every later query fails with "Worker is busy"). For 'exec'
+  // the error resolves as {error} so the SQL auto-repair loop can act on it.
   STATE.worker.onerror = function(e) {
-    if (STATE.pendingWorkerReject) STATE.pendingWorkerReject(e);
-    showChatError('Worker error: ' + e.message);
+    if (e && e.preventDefault) e.preventDefault();
+    var msg = String((e && e.message) || 'Unknown worker error').replace(/^Uncaught (Error: )?/, '');
+    var resolve = STATE.pendingWorkerResolve;
+    var reject = STATE.pendingWorkerReject;
+    var action = STATE.pendingWorkerAction;
+    STATE.pendingWorkerResolve = null;
+    STATE.pendingWorkerReject = null;
+    STATE.pendingWorkerAction = null;
+    STATE.workerBusy = false;
+    if (action === 'exec' && resolve) {
+      resolve({ error: msg });
+    } else if (reject) {
+      reject(new Error(msg));
+    } else {
+      showChatError('Worker error: ' + msg);
+    }
   };
   STATE.worker.onmessage = function(event) {
     if (STATE.pendingWorkerResolve) {
       var resolve = STATE.pendingWorkerResolve;
       STATE.pendingWorkerResolve = null;
       STATE.pendingWorkerReject = null;
+      STATE.pendingWorkerAction = null;
       STATE.workerBusy = false;
       resolve(event.data);
     }
@@ -120,6 +146,7 @@ function workerExec(message, transferables) {
       return;
     }
     STATE.workerBusy = true;
+    STATE.pendingWorkerAction = message && message.action;
     STATE.pendingWorkerResolve = resolve;
     STATE.pendingWorkerReject = reject;
     if (transferables) {
@@ -647,17 +674,150 @@ function extractFirstJSONObject(s) {
   return null;
 }
 
+// ─── Semantic Context Parsing & Table Selection ──────────────────────────────
+
+var TABLE_SECTIONS_MARKER = '\n## Table Schemas and Sample Data';
+
+// Split db_semantic_context.txt into the global preamble (data notes + join
+// relationships), one section per table, and a compact catalog. Pure function.
+//   returns { preamble, sections: {name: text}, catalog: [{name, rows, desc}] }
+function parseSemanticContext(text) {
+  var idx = text.indexOf(TABLE_SECTIONS_MARKER);
+  if (idx < 0) return { preamble: text, sections: {}, catalog: [] };
+  var preamble = text.slice(0, idx).trim();
+  var rest = text.slice(idx + TABLE_SECTIONS_MARKER.length);
+  var sections = {};
+  var catalog = [];
+  rest.split(/\n(?=### )/).forEach(function(chunk) {
+    var m = chunk.match(/^### (\S+)(?: \(([\d,]+) rows\))?[^\n]*\n([^\n]*)/);
+    if (!m) return;
+    var name = m[1];
+    sections[name] = chunk.replace(/\n-{3,}\s*$/, '').trim();
+    var desc = (m[3] || '').trim();
+    // First sentence, capped, keeps the catalog to ~2k tokens for 35 tables.
+    var firstSentence = desc.split(/(?<=\.)\s/)[0];
+    if (firstSentence.length > 220) firstSentence = firstSentence.slice(0, 217) + '…';
+    catalog.push({ name: name, rows: m[2] || '', desc: firstSentence });
+  });
+  return { preamble: preamble, sections: sections, catalog: catalog };
+}
+
+function formatCatalog(catalog, exclude) {
+  var skip = {};
+  (exclude || []).forEach(function(n) { skip[n] = true; });
+  return catalog
+    .filter(function(t) { return !skip[t.name]; })
+    .map(function(t) {
+      return '- ' + t.name + (t.rows ? ' (' + t.rows + ' rows)' : '') + ': ' + t.desc;
+    })
+    .join('\n');
+}
+
+// Keep only names that exist in the catalog (case-insensitive), deduplicated,
+// in order, capped at MAX_SELECTED_TABLES. Pure function.
+function validateTableSelection(names, parsed) {
+  if (!Array.isArray(names)) return [];
+  var byLower = {};
+  Object.keys(parsed.sections).forEach(function(n) { byLower[n.toLowerCase()] = n; });
+  var out = [];
+  names.forEach(function(n) {
+    var real = byLower[String(n).trim().replace(/^["`]|["`]$/g, '').toLowerCase()];
+    if (real && out.indexOf(real) < 0) out.push(real);
+  });
+  return out.slice(0, MAX_SELECTED_TABLES);
+}
+
+// Table names referenced by a SQLite "no such table" error, if any. Pure.
+function missingTableFromError(errorMsg) {
+  var m = String(errorMsg || '').match(/no such table:\s*["`]?([\w.]+)/i);
+  return m ? m[1].replace(/^main\./, '') : null;
+}
+
+function getParsedContext() {
+  if (!STATE.semanticContext) return null;
+  if (!STATE.parsedContext) STATE.parsedContext = parseSemanticContext(STATE.semanticContext);
+  return STATE.parsedContext.catalog.length ? STATE.parsedContext : null;
+}
+
+function buildTableSelectionPrompt(parsed) {
+  return [
+    'You select database tables for a SQL analyst working on Massachusetts environmental data (SQLite).',
+    'Here is every table, with its row count and a one-line description:',
+    '',
+    formatCatalog(parsed.catalog),
+    '',
+    'Pick the tables needed to answer the user\'s latest question, including any lookup/mapping',
+    'tables needed for joins (e.g. CSO_WatershedMapping, CSO_303d_Mapping). Prefer the newer, preferred',
+    'table when two cover the same topic. Choose at most ' + MAX_SELECTED_TABLES + ', usually 1-3.',
+    'If the question is conversational or asks what data exists, return an empty list.',
+    '',
+    'Respond with ONLY valid JSON: {"tables": ["TableName", ...]}',
+  ].join('\n');
+}
+
+// Ask the model which tables a question needs. Resolves to an array of valid
+// table names (possibly empty), or null if selection is unavailable/failed, in
+// which case the caller falls back to the full context.
+async function selectTables(question) {
+  var parsed = getParsedContext();
+  if (!parsed) return null;
+  try {
+    var messages = [{ role: 'system', content: buildTableSelectionPrompt(parsed) }]
+      .concat(STATE.conversationHistory.map(function(m) {
+        // Prior answers carry SQL; trim to keep this call cheap.
+        return { role: m.role, content: String(m.content).slice(0, 1500) };
+      }))
+      .concat([{ role: 'user', content: question }]);
+    var reply = parseJSON(await callLLM(messages, true));
+    var tables = validateTableSelection(reply.tables, parsed);
+    // Follow-ups usually build on the previous query's tables.
+    if (STATE.conversationHistory.length) {
+      STATE.lastSelectedTables.forEach(function(t) {
+        if (tables.indexOf(t) < 0 && tables.length < MAX_SELECTED_TABLES) tables.push(t);
+      });
+    }
+    return tables;
+  } catch (err) {
+    console.warn('[AI] Table selection failed, using full context:', err.message);
+    return null;
+  }
+}
+
 // ─── System Prompts ──────────────────────────────────────────────────────────
 
-function buildStage1SystemPrompt(schema) {
+// selectedTables: array of table names → send only those schema sections plus
+// the preamble and a catalog of the rest; null/undefined → full context (legacy).
+function buildStage1SystemPrompt(schema, selectedTables) {
   var parts = [
     'You are an expert data analyst for Massachusetts environmental data.',
     '',
   ];
 
+  var parsed = Array.isArray(selectedTables) ? getParsedContext() : null;
   // Prefer the pre-generated semantic context (schema + sample rows + column notes);
   // fall back to raw CREATE TABLE strings from sqlite_master if unavailable.
-  if (STATE.semanticContext) {
+  if (parsed) {
+    parts.push(
+      'The user is querying a SQLite database. Global notes and join patterns follow:',
+      '',
+      parsed.preamble,
+      '',
+      '## Table Schemas and Sample Data (tables selected for this question)',
+      '',
+    );
+    selectedTables.forEach(function(t) { parts.push(parsed.sections[t], '', '---', ''); });
+    var others = formatCatalog(parsed.catalog, selectedTables);
+    if (others) {
+      parts.push(
+        '## Other tables in the database (schemas not shown)',
+        others,
+        '',
+        'If answering requires one of these other tables, do not guess its columns. Instead respond with',
+        '{"sql": null, "need_tables": ["TableName", ...]} and its schema will be provided.',
+        '',
+      );
+    }
+  } else if (STATE.semanticContext) {
     parts.push(
       'The user is querying a SQLite database. The complete schema, sample rows, and column notes follow:',
       '',
@@ -761,21 +921,38 @@ async function runAnalysis(question) {
   if (!STATE.dbReady) throw new Error('Database not loaded yet.');
   if (STATE.workerBusy) throw new Error('A query is already running. Please wait.');
 
-  // Stage 1: question + schema + history → SQL + chart_spec
-  appendChatMessage('assistant', '⏳ Generating SQL query…', 'status');
-  var stage1Messages = [
-    { role: 'system', content: buildStage1SystemPrompt(STATE.schema) },
-    ...STATE.conversationHistory,
-    { role: 'user', content: question },
-  ];
+  // Stage 0: pick the relevant tables so stage 1 gets a small prompt.
+  appendChatMessage('assistant', '⏳ Selecting relevant tables…', 'status');
+  var selectedTables = await selectTables(question);
+  STATE.currentTables = selectedTables;
+  if (selectedTables && selectedTables.length) {
+    appendSqlDiagnostic('Using tables: ' + selectedTables.join(', '), null, 'attempt');
+  }
 
-  var stage1Text = await callLLM(stage1Messages, true);
-  var stage1 = parseJSON(stage1Text);
+  // Stage 1: question + schema + history → SQL + chart_spec
+  updateLastStatus('⏳ Generating SQL query…');
+  var stage1 = await generateStage1(question, selectedTables);
+
+  // The model asked for tables it wasn't shown: add them and try once more.
+  if (!stage1.sql && selectedTables && Array.isArray(stage1.need_tables)) {
+    var extra = validateTableSelection(stage1.need_tables, getParsedContext())
+      .filter(function(t) { return selectedTables.indexOf(t) < 0; });
+    if (extra.length) {
+      selectedTables = selectedTables.concat(extra).slice(0, MAX_SELECTED_TABLES + 2);
+      STATE.currentTables = selectedTables;
+      appendSqlDiagnostic('Adding tables: ' + extra.join(', '), null, 'attempt');
+    }
+    // Retry once either way; if nothing new was added, the requested schemas
+    // were already in the prompt, so say so.
+    stage1 = await generateStage1(question, selectedTables,
+      extra.length ? null : 'The schemas for those tables are already included above. Write the SQL now.');
+  }
 
   // If the LLM chose not to generate SQL (conversational / meta question), show the
   // reasoning as a plain chat reply and stop — no artifact, no error.
   if (!stage1.sql) {
     var conversationalAnswer = stage1.reasoning || stage1.answer || stage1.error || 'No SQL was generated.';
+    STATE.lastSelectedTables = selectedTables || [];
     removeLastStatus();
     appendChatMessage('assistant', conversationalAnswer, 'answer', null);
     STATE.conversationHistory.push({ role: 'user', content: question });
@@ -809,6 +986,14 @@ async function runAnalysis(question) {
   var sqlResult = await workerExec({ action: 'exec', sql: stage1.sql });
   sqlAttempts.push({ sql: stage1.sql, error: sqlResult.error || null });
   for (var attempt = 1; sqlResult.error && attempt <= MAX_SQL_RETRIES; attempt++) {
+    var missing = missingTableFromError(sqlResult.error);
+    var parsedCtx = getParsedContext();
+    if (missing && STATE.currentTables && parsedCtx) {
+      var add = validateTableSelection([missing], parsedCtx);
+      if (add.length && STATE.currentTables.indexOf(add[0]) < 0) {
+        STATE.currentTables = STATE.currentTables.concat(add);
+      }
+    }
     stage1 = await retrySQLWithError(question, stage1.sql, sqlResult.error, attempt);
     if (!stage1.sql) {
       renderSqlDiagnostics(sqlAttempts, null);
@@ -878,6 +1063,8 @@ async function runAnalysis(question) {
   var artifactId = await createArtifact(question, stage1.sql, queryResults, chartSpec, stage2.answer);
   appendChatMessage('assistant', stage2.answer, 'answer', artifactId);
 
+  STATE.lastSelectedTables = STATE.currentTables || [];
+
   // Append to conversation history for follow-up context
   STATE.conversationHistory.push(
     { role: 'user', content: question },
@@ -894,11 +1081,22 @@ async function runAnalysis(question) {
   }
 }
 
+async function generateStage1(question, selectedTables, note) {
+  var messages = [
+    { role: 'system', content: buildStage1SystemPrompt(STATE.schema, selectedTables) },
+    ...STATE.conversationHistory,
+    { role: 'user', content: note ? question + '\n\n(' + note + ')' : question },
+  ];
+  return parseJSON(await callLLM(messages, true));
+}
+
 async function retrySQLWithError(question, failedSQL, errorMsg, attempt) {
   var label = attempt ? ' (attempt ' + attempt + '/' + MAX_SQL_RETRIES + ')' : '';
-  appendChatMessage('assistant', '⚠️ SQL error, retrying with correction' + label + '…', 'status');
+  updateLastStatus('⚠️ SQL error, retrying with correction' + label + '…');
+  // Keep the conversation history so a repaired follow-up still has its context.
   var retryMessages = [
-    { role: 'system', content: buildStage1SystemPrompt(STATE.schema) },
+    { role: 'system', content: buildStage1SystemPrompt(STATE.schema, STATE.currentTables) },
+    ...STATE.conversationHistory,
     { role: 'user', content: question },
     { role: 'assistant', content: JSON.stringify({ sql: failedSQL, reasoning: '' }) },
     {
@@ -1690,5 +1888,11 @@ if (typeof module !== 'undefined' && module.exports) {
     extractFirstJSONObject: extractFirstJSONObject,
     normalizeGeneratedSql: normalizeGeneratedSql,
     buildStage1SystemPrompt: buildStage1SystemPrompt,
+    parseSemanticContext: parseSemanticContext,
+    formatCatalog: formatCatalog,
+    validateTableSelection: validateTableSelection,
+    missingTableFromError: missingTableFromError,
+    buildTableSelectionPrompt: buildTableSelectionPrompt,
+    _state: STATE,
   };
 }
