@@ -528,8 +528,8 @@ Id	Town	Program	EnforcementType	PenaltyAssessed	FacilityId	FacilityName	Enforcem
 **Column notes:**
 - `Town`: ALL CAPS town name. Use UPPER() for filtering.
 - `EnforcementDate`: Format: YYYY-MM-DD string.
-- `PenaltyAssessed`: Penalty in dollars. Many rows are 0 (non-monetary actions).
-- `Program`: Regulatory program (e.g. Wetlands, Waterways, Air, Solid Waste).
+- `PenaltyAssessed`: Penalty in dollars. NULL or 0 for non-monetary actions.
+- `Program`: Only two values: "REGULATED ACTIVITY(S)" and "WATER SUPPLY/DRINKING WATER". Every row is a MassDEP action, so do NOT filter on Program to select DEP.
 - `FacilityId`: Joins to MAEEADP_Facility.Id.
 - `EnforcementType`: Notice Of Non-Compliance, Administrative Consent Order With Penal…, Reporting Penalty Assessment Notice, Administrative Consent Order No Penalty, Unilateral Administrative Order, Penalty Assessment Notice, Field Notice Of Non Compliance, Demand Action, BOIL ORDER, FEDERAL ADMINISTRATIVE ORDER AGAINST PWS, FEDERAL NOTICE OF NONCOMPLIANCE AGAINST…
 

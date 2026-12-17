@@ -324,8 +324,9 @@ COLUMN_NOTES = {
     'MAEEADP_Enforcement': {
         'Town': 'ALL CAPS town name. Use UPPER() for filtering.',
         'EnforcementDate': 'Format: YYYY-MM-DD string.',
-        'PenaltyAssessed': 'Penalty in dollars. Many rows are 0 (non-monetary actions).',
-        'Program': 'Regulatory program (e.g. Wetlands, Waterways, Air, Solid Waste).',
+        'PenaltyAssessed': 'Penalty in dollars. NULL or 0 for non-monetary actions.',
+        'Program': 'Only two values: "REGULATED ACTIVITY(S)" and "WATER SUPPLY/DRINKING WATER". '
+                   'Every row is a MassDEP action, so do NOT filter on Program to select DEP.',
         'FacilityId': 'Joins to MAEEADP_Facility.Id.',
     },
     'MAEEADP_Facility': {
