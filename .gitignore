@@ -136,3 +136,6 @@ docs/data/MA_lobbying_lobbyists.csv
 docs/data/MA_lobbying_expenses.csv
 docs/data/MA_lobbying_client_purposes.csv
 get_data/MEMO_lobbying_rescrape_for_site.md
+
+# Parquet export written by get_data/assemble_db.py (uploaded to GCS, not committed)
+get_data/parquet/

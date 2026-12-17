@@ -14,6 +14,8 @@ Outputs:
   AMEND.db                          — SQLite database (local, then uploaded to GCS)
   gs://openamend-data/amend.db      — GCS copy, served to the web app
   ../docs/assets/db_semantic_context.txt — LLM schema context for the AI Analysis page
+  parquet/<version>/*.parquet       — one Parquet file per table (see export_parquet.py),
+                                      uploaded to gs://openamend-data/parquet/
 """
 
 import argparse
@@ -23,6 +25,8 @@ import re as _re
 from sqlalchemy import create_engine
 import os
 from generate_semantic_context import generate_semantic_context
+import export_parquet
+import shutil
 
 # Entity name normalization — applied at DB assembly time so raw portal names
 # are preserved in GCS CSVs while the DB exposes cleaned columns for analysis.
@@ -734,3 +738,14 @@ if __name__ == '__main__':
 	with open('../docs/assets/db_semantic_context.txt', 'w') as f:
 		f.write(semantic_context)
 	print('Semantic context written to docs/assets/db_semantic_context.txt')
+
+	## Export every table to Parquet for in-browser querying (DuckDB-WASM).
+	## Runs with --no-upload too, so CI exercises the export.
+	print('Exporting tables to Parquet...')
+	shutil.rmtree('parquet', ignore_errors=True)
+	parquet_manifest = export_parquet.export_all('AMEND.db', 'parquet')
+	if not args.no_upload:
+		try:
+			export_parquet.upload_parquet('parquet', parquet_manifest)
+		except Exception as e:  # the DB itself is already uploaded; don't fail the run
+			print(f'::warning::Parquet upload failed: {e}')

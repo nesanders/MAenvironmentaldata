@@ -61,6 +61,11 @@ def amend_db(tmp_path_factory):
     # Move to temp dir so we don't leave it in get_data/ after the test
     shutil.move(built_db, str(db_path))
 
+    # Move the Parquet export alongside it (checked by test_parquet_export)
+    parquet_dir = os.path.join(GET_DATA_DIR, "parquet")
+    if os.path.isdir(parquet_dir):
+        shutil.move(parquet_dir, str(tmpdir / "parquet"))
+
     # Clean up backup created by assemble_db.py
     backup = os.path.join(GET_DATA_DIR, "backup_AMEND.db")
     if os.path.exists(backup):
@@ -124,3 +129,21 @@ def test_semantic_context_regenerated(amend_db):
     ctx_path = os.path.join(REPO_ROOT, "docs", "assets", "db_semantic_context.txt")
     assert os.path.exists(ctx_path), "db_semantic_context.txt not found"
     assert os.path.getsize(ctx_path) > 10_000, "db_semantic_context.txt is suspiciously small"
+
+
+def test_parquet_export(amend_db):
+    """assemble_db.py exports every DB table to Parquet with matching row counts."""
+    import json
+    pq_root = os.path.join(os.path.dirname(amend_db), "parquet")
+    versions = os.listdir(pq_root) if os.path.isdir(pq_root) else []
+    assert len(versions) == 1, f"expected one Parquet export, found {versions}"
+    with open(os.path.join(pq_root, versions[0], "manifest.json")) as f:
+        manifest = json.load(f)
+    con = sqlite3.connect(amend_db)
+    tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    assert set(manifest["tables"]) == tables
+    for name, info in manifest["tables"].items():
+        assert os.path.exists(os.path.join(pq_root, versions[0], info["file"]))
+        n = con.execute(f'SELECT COUNT(*) FROM "{name}"').fetchone()[0]
+        assert info["rows"] == n, f"{name}: Parquet has {info['rows']} rows, DB has {n}"
+    con.close()
