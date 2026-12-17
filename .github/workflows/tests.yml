@@ -77,7 +77,7 @@ jobs:
           cache: pip
 
       - name: Install eval dependencies
-        run: pip install openai pytest pyyaml
+        run: pip install pytest pyyaml
 
       - name: Download AMEND.db from GCS
         run: |

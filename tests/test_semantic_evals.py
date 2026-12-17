@@ -82,19 +82,55 @@ def _semantic_context_hash():
         return hashlib.sha256(f.read()).hexdigest()[:12]
 
 
-def _make_client():
-    try:
-        from openai import OpenAI
-    except ImportError:
-        pytest.skip("openai package not installed")
+class _ChatClient:
+    """Minimal OpenAI-compatible chat client over urllib.
 
+    The openai SDK silently returned a bare string when GitHub Models sent a
+    non-JSON body, hiding the real error. This raises with the HTTP status and
+    body instead, and needs no extra dependency.
+    """
+
+    def __init__(self, base_url, api_key):
+        self.base_url = base_url.rstrip("/")
+        self.api_key = api_key
+
+    def chat(self, model, messages, temperature=0, max_tokens=800):
+        import urllib.error
+        import urllib.request
+        body = json.dumps({"model": model, "messages": messages,
+                           "temperature": temperature, "max_tokens": max_tokens}).encode()
+        req = urllib.request.Request(
+            self.base_url + "/chat/completions", data=body, method="POST",
+            headers={"Content-Type": "application/json",
+                     "Authorization": "Bearer " + self.api_key})
+        for attempt in range(4):
+            try:
+                with urllib.request.urlopen(req, timeout=120) as resp:
+                    raw = resp.read().decode("utf-8", "replace")
+                    status = resp.status
+                break
+            except urllib.error.HTTPError as e:
+                raw = e.read().decode("utf-8", "replace")
+                status = e.code
+                if status == 429 and attempt < 3:  # free-tier rate limit
+                    time.sleep(int(e.headers.get("Retry-After") or 20))
+                    continue
+                break
+        if status != 200:
+            raise RuntimeError(f"LLM HTTP {status} from {self.base_url}: {raw[:500]}")
+        try:
+            return json.loads(raw)["choices"][0]["message"]["content"]
+        except (ValueError, KeyError, IndexError, TypeError):
+            raise RuntimeError(f"Unexpected LLM response from {self.base_url}: {raw[:500]}")
+
+
+def _make_client():
     github_token = os.environ.get("GITHUB_TOKEN")
     openai_key = os.environ.get("OPENAI_API_KEY")
-
     if github_token:
-        return OpenAI(base_url=GITHUB_MODELS_BASE, api_key=github_token), GITHUB_MODELS_MODEL
+        return _ChatClient(GITHUB_MODELS_BASE, github_token), GITHUB_MODELS_MODEL
     elif openai_key:
-        return OpenAI(api_key=openai_key), MODEL
+        return _ChatClient("https://api.openai.com/v1", openai_key), MODEL
     else:
         pytest.skip("No GITHUB_TOKEN or OPENAI_API_KEY set — skipping evals")
 
@@ -112,7 +148,7 @@ def _extract_sql(text):
 
 
 def _generate_sql(client, model, semantic_context, question):
-    response = client.chat.completions.create(
+    return client.chat(
         model=model,
         temperature=0,
         max_tokens=800,
@@ -131,11 +167,10 @@ def _generate_sql(client, model, semantic_context, question):
             },
         ],
     )
-    return response.choices[0].message.content
 
 
 def _judge_sql(client, model, question, sql, rubric, schema_excerpt):
-    response = client.chat.completions.create(
+    raw = client.chat(
         model=model,
         temperature=0,
         max_tokens=300,
@@ -161,7 +196,7 @@ def _judge_sql(client, model, question, sql, rubric, schema_excerpt):
             },
         ],
     )
-    raw = response.choices[0].message.content.strip()
+    raw = raw.strip()
     # Strip markdown code block if present
     raw = re.sub(r"```(?:json)?\s*\n?", "", raw).strip("`").strip()
     try:
