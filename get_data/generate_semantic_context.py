@@ -9,6 +9,7 @@ Run from the get_data/ directory after assemble_db.py:
     conda run -n amend_python python generate_semantic_context.py [AMEND.db]
 """
 
+import re
 import sqlite3
 import sys
 from datetime import date
@@ -437,6 +438,14 @@ SKIP_SAMPLE_TABLES = {
     'EPA_EJSCREEN_2017', 'EPA_EJSCREEN_2023',
 }
 
+# Size knobs. The context is sent to the LLM on every question, so keep it lean.
+SAMPLE_ROWS = 3
+SAMPLE_MAX_COLS = 12
+CELL_MAX_CHARS = 40
+AUTO_NOTE_MAX_VALUES = 12
+# pandas artifacts: never useful to the model, and "index" is a reserved word.
+HIDDEN_COLS = {'index', 'Unnamed: 0'}
+
 JOIN_RELATIONSHIPS = """
 ## Key Join Relationships
 
@@ -493,6 +502,26 @@ JOIN_RELATIONSHIPS = """
   FROM MS4_AnnualReports m JOIN MAEEADP_CSO c ON m.municipality_normalized = c.municipality
   WHERE m.extraction_confidence != 'low' AND c.eventType LIKE 'CSO%' GROUP BY 1
 
+- **Lobbying tables** (keys only; worked query patterns are in the MA_Lobbying_Bills and
+  MA_Lobbying_Employers sections):
+  MA_Lobbying_Bills → MA_Lobbying_Bills_Scored / MA_Legislature_Bills ON (bill_id, general_court), never (bill_number, general_court).
+  MA_Lobbying_Bills → MA_Lobbying_Employers ON (entity_name, client_name, year). Spend is MA_Lobbying_Employers.compensation.
+
+- **CSO discharges to 303(d) impaired waters** (two-step join):
+  MAEEADP_CSO JOIN CSO_303d_Mapping ON MAEEADP_CSO.waterBody = CSO_303d_Mapping.csoWaterBody
+  JOIN EPA_303d_Impairments ON CSO_303d_Mapping.waterbody303d = EPA_303d_Impairments.waterbody
+  WHERE EPA_303d_Impairments.reportingCycle = (SELECT MAX(reportingCycle) FROM EPA_303d_Impairments)
+  → shows which CSO discharge events occur in waters listed as "Not Supporting"
+  Column ownership: CSO_303d_Mapping has only (csoWaterBody, waterbody303d) — it is a mapping table with no other columns.
+  reportingCycle, hasTmdl, attainment, category all belong to EPA_303d_Impairments.
+  NOTE: 39 of 56 CSO waterways are mapped; unmatched waterways won't appear in results.
+"""
+
+# Worked query patterns shown inside a single table's section rather than in the
+# global preamble, so they are only sent to the LLM when that table is selected
+# (see table selection in docs/assets/ai_analysis.js).
+TABLE_QUERY_PATTERNS = {
+    'MA_Lobbying_Bills': """
 - **Lobbying spend on environmental bills by year** (proportional allocation):
   -- For each (entity, client, year): env_fraction = env_bills / total_bills; env_spend = compensation × env_fraction
   -- Use (bill_id, general_court) to join MA_Lobbying_Bills → MA_Lobbying_Bills_Scored (avoids H/S collision)
@@ -516,14 +545,6 @@ JOIN_RELATIONSHIPS = """
   NOTE: Join key between MA_Lobbying_Bills and MA_Lobbying_Employers is (entity_name, client_name, year) — three columns.
   NOTE: ALWAYS join MA_Lobbying_Bills to MA_Lobbying_Bills_Scored via (bill_id, general_court) not (bill_number, general_court).
 
-- **Top clients (employers) by total lobbying spend** (most recent year):
-  SELECT e.client_name, SUM(e.compensation) AS total_spend
-  FROM MA_Lobbying_Employers e
-  WHERE e.year = (SELECT MAX(year) FROM MA_Lobbying_Employers)
-    AND e.client_name != 'Total salaries received'
-  GROUP BY e.client_name
-  ORDER BY total_spend DESC LIMIT 15
-  NOTE: use client_name (paying employer), NOT entity_name (lobbying firm).
 
 - **Top clients on environmental bills** (most recent year):
   SELECT e.client_name, SUM(e.compensation) AS total_spend
@@ -537,6 +558,7 @@ JOIN_RELATIONSHIPS = """
   )
   GROUP BY e.client_name ORDER BY total_spend DESC LIMIT 15
 
+
 - **Lobbying activity by topic cluster** (how many clients per cluster):
   SELECT c.label, COUNT(DISTINCT l.client_name) AS n_clients, COUNT(DISTINCT l.bill_id) AS n_bills
   FROM MA_Lobbying_Bills l
@@ -544,14 +566,6 @@ JOIN_RELATIONSHIPS = """
   JOIN MA_Bill_Cluster_Labels c ON s.cluster_id = c.cluster_id
   GROUP BY c.label ORDER BY n_clients DESC
 
-- **Lobbying spend vs. enforcement count by year** (dual-axis):
-  WITH spend AS (
-    SELECT year, SUM(compensation) AS lobbying_spend FROM MA_Lobbying_Employers
-    WHERE client_name != 'Total salaries received' GROUP BY year
-  ), enforcement AS (
-    SELECT strftime('%Y', EnforcementDate) AS year, COUNT(*) AS n_actions FROM MAEEADP_Enforcement GROUP BY 1
-  )
-  SELECT s.year, s.lobbying_spend, e.n_actions FROM spend s LEFT JOIN enforcement e ON s.year = e.year ORDER BY s.year
 
 - **Support vs. oppose positions on environmental bills by year**:
   SELECT l.year, l.position, COUNT(DISTINCT l.client_name) AS n_clients
@@ -560,6 +574,7 @@ JOIN_RELATIONSHIPS = """
   WHERE s.is_environmental = 1 AND l.position IN ('Support', 'Oppose', 'Neutral')
   GROUP BY l.year, l.position ORDER BY l.year, l.position
   NOTE: position column is on MA_Lobbying_Bills, not MA_Lobbying_Employers.
+
 
 - **Bill passage rate by lobbying intensity**:
   SELECT
@@ -576,16 +591,28 @@ JOIN_RELATIONSHIPS = """
   JOIN MA_Legislature_Bills b ON counts.bill_id = b.bill_id AND counts.general_court = b.general_court
   WHERE s.is_environmental = 1
   GROUP BY lobby_tier
+""",
+    'MA_Lobbying_Employers': """
+- **Top clients (employers) by total lobbying spend** (most recent year):
+  SELECT e.client_name, SUM(e.compensation) AS total_spend
+  FROM MA_Lobbying_Employers e
+  WHERE e.year = (SELECT MAX(year) FROM MA_Lobbying_Employers)
+    AND e.client_name != 'Total salaries received'
+  GROUP BY e.client_name
+  ORDER BY total_spend DESC LIMIT 15
+  NOTE: use client_name (paying employer), NOT entity_name (lobbying firm).
 
-- **CSO discharges to 303(d) impaired waters** (two-step join):
-  MAEEADP_CSO JOIN CSO_303d_Mapping ON MAEEADP_CSO.waterBody = CSO_303d_Mapping.csoWaterBody
-  JOIN EPA_303d_Impairments ON CSO_303d_Mapping.waterbody303d = EPA_303d_Impairments.waterbody
-  WHERE EPA_303d_Impairments.reportingCycle = (SELECT MAX(reportingCycle) FROM EPA_303d_Impairments)
-  → shows which CSO discharge events occur in waters listed as "Not Supporting"
-  Column ownership: CSO_303d_Mapping has only (csoWaterBody, waterbody303d) — it is a mapping table with no other columns.
-  reportingCycle, hasTmdl, attainment, category all belong to EPA_303d_Impairments.
-  NOTE: 39 of 56 CSO waterways are mapped; unmatched waterways won't appear in results.
-"""
+
+- **Lobbying spend vs. enforcement count by year** (dual-axis):
+  WITH spend AS (
+    SELECT year, SUM(compensation) AS lobbying_spend FROM MA_Lobbying_Employers
+    WHERE client_name != 'Total salaries received' GROUP BY year
+  ), enforcement AS (
+    SELECT strftime('%Y', EnforcementDate) AS year, COUNT(*) AS n_actions FROM MAEEADP_Enforcement GROUP BY 1
+  )
+  SELECT s.year, s.lobbying_spend, e.n_actions FROM spend s LEFT JOIN enforcement e ON s.year = e.year ORDER BY s.year
+""",
+}
 
 GLOBAL_NOTES = """
 ## Global Data Notes
@@ -627,16 +654,54 @@ def get_distinct_values(cur, table, col, limit=30):
         return []
 
 
+def looks_numeric(values):
+    """True if (almost) all values are numbers, possibly with commas/$/%."""
+    vals = [str(v).strip() for v in values if str(v).strip()]
+    if not vals:
+        return False
+    num = sum(1 for v in vals if re.fullmatch(r'[-+$]?[\d,]*\.?\d+%?', v))
+    return num >= 0.8 * len(vals)
+
+
 def is_all_caps(values):
     """Check if text values appear to be stored in ALL CAPS."""
     str_vals = [v for v in values[:10] if isinstance(v, str) and any(c.isalpha() for c in v)]
     return bool(str_vals) and all(v == v.upper() for v in str_vals)
 
 
-def format_sample_rows(cur, table, col_names, n=5):
+def _trunc(v, n=CELL_MAX_CHARS):
+    v = str(v).replace('\n', ' ').replace('\t', ' ')
+    return v if len(v) <= n else v[:n - 1] + '…'
+
+
+_SIMPLE_IDENT = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*$')
+
+
+def compact_create_table(table, col_infos, width=110):
+    """CREATE TABLE text built from PRAGMA table_info: hidden pandas columns
+    dropped, several columns per line (one-per-line costs ~2 tokens/column)."""
+    cols = []
+    for _cid, name, ctype, *_ in col_infos:
+        if name in HIDDEN_COLS:
+            continue
+        ident = name if _SIMPLE_IDENT.match(name) else '"' + name.replace('"', '""') + '"'
+        cols.append(f'{ident} {ctype}'.strip())
+    lines, cur_line = [], ''
+    for c in cols:
+        piece = c + ', '
+        if cur_line and len(cur_line) + len(piece) > width:
+            lines.append('  ' + cur_line.rstrip())
+            cur_line = ''
+        cur_line += piece
+    if cur_line:
+        lines.append('  ' + cur_line.rstrip().rstrip(','))
+    return f'CREATE TABLE "{table}" (\n' + '\n'.join(lines) + '\n)'
+
+
+def format_sample_rows(cur, table, col_names, n=SAMPLE_ROWS):
     """Return sample rows formatted as tab-separated text."""
-    skip = SKIP_SAMPLE_COLS.get(table, set())
-    show_cols = [c for c in col_names if c not in skip and c != 'index'][:20]  # cap width
+    skip = SKIP_SAMPLE_COLS.get(table, set()) | HIDDEN_COLS
+    show_cols = [c for c in col_names if c not in skip][:SAMPLE_MAX_COLS]  # cap width
     try:
         col_list = ', '.join('"' + c + '"' for c in show_cols)
         rows = cur.execute(
@@ -699,24 +764,20 @@ def generate_semantic_context(db_path):
             parts.append(desc)
         parts.append('')
 
-        # CREATE TABLE statement from sqlite_master
-        create_sql = cur.execute(
-            f"SELECT sql FROM sqlite_master WHERE type='table' AND name='{table}'"
-        ).fetchone()
-        if create_sql and create_sql[0]:
-            parts.append('```sql')
-            parts.append(create_sql[0])
-            parts.append('```')
-            parts.append('')
+        # Compact CREATE TABLE (hidden pandas columns dropped)
+        parts.append('```sql')
+        parts.append(compact_create_table(table, col_infos))
+        parts.append('```')
+        parts.append('')
 
         # Sample rows
         if table not in SKIP_SAMPLE_TABLES:
-            show_cols, rows = format_sample_rows(cur, table, col_names, n=5)
+            show_cols, rows = format_sample_rows(cur, table, col_names)
             if show_cols and rows:
-                parts.append(f'/* 5 rows from {table}:')
+                parts.append(f'/* {len(rows)} rows from {table}:')
                 parts.append('\t'.join(show_cols))
                 for row in rows:
-                    parts.append('\t'.join(str(v) if v is not None else 'NULL' for v in row))
+                    parts.append('\t'.join(_trunc(v) if v is not None else 'NULL' for v in row))
                 parts.append('*/')
                 parts.append('')
         else:
@@ -729,7 +790,7 @@ def generate_semantic_context(db_path):
         # Auto-detect interesting categorical columns and ALL CAPS pattern
         auto_notes = []
         for col in col_names:
-            if col in ('index', 'Unnamed: 0'):
+            if col in HIDDEN_COLS:
                 continue
             ctype = (col_types.get(col) or '').upper()
             is_text = not any(t in ctype for t in ['INT', 'FLOAT', 'DOUBLE', 'REAL', 'NUMERIC', 'BOOL'])
@@ -742,11 +803,18 @@ def generate_semantic_context(db_path):
                 except Exception:
                     continue
 
+                # Only list values for genuinely categorical columns: skip
+                # near-unique columns (small tables make every column look
+                # categorical) and numbers stored as text (e.g. budget amounts).
+                if distinct > 10 and distinct > 0.3 * row_count:
+                    continue
                 if 0 < distinct <= 80:
                     vals = get_distinct_values(cur, table, col, limit=40)
+                    if looks_numeric(vals):
+                        continue
                     caps = is_all_caps(vals)
-                    val_str = ', '.join(vals[:25])
-                    if len(vals) > 25:
+                    val_str = ', '.join(_trunc(v) for v in vals[:AUTO_NOTE_MAX_VALUES])
+                    if distinct > AUTO_NOTE_MAX_VALUES:
                         val_str += f', ... ({distinct} total)'
                     note = f'{val_str}'
                     if caps:
@@ -760,6 +828,11 @@ def generate_semantic_context(db_path):
             parts.append('**Column notes:**')
             for col, note in all_notes:
                 parts.append(f'- `{col}`: {note}')
+            parts.append('')
+
+        if table in TABLE_QUERY_PATTERNS:
+            parts.append('**Query patterns:**')
+            parts.append(TABLE_QUERY_PATTERNS[table].strip())
             parts.append('')
 
         parts.append('---')
