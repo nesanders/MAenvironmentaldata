@@ -226,8 +226,14 @@ conda run -n amend_python python generate_semantic_context.py
 - `get_data/generate_semantic_context.py` — generates semantic context from `AMEND.db`
 - `docs/assets/db_semantic_context.txt` — the generated context (committed, auto-updated)
 - `docs/ai_analysis.html` — page layout (disclaimer, settings, two-panel chat + artifact tray); also contains starter question buttons
-- `docs/assets/ai_analysis.js` — all client-side logic (~950 lines vanilla JS)
+- `docs/assets/ai_analysis.js` — all client-side logic (~1,900 lines vanilla JS); unit tests in `docs/assets/ai_analysis.test.js` (`node --test docs/assets/ai_analysis.test.js`)
 - `docs/assets/ai_analysis.css` — styles
+
+### Table selection (prompt size)
+
+The full semantic context is ~125 KB (~35k tokens), which is more than Groq's free tier accepts in one request. Each question therefore makes a cheap first call: the model sees a one-line-per-table catalog (~1.4k tokens) and picks up to 6 tables. The SQL-generation prompt then holds the global notes and join patterns, only the selected tables' sections, and the catalog of the rest (~6–10k tokens). If the model needs an unshown table it returns `{"sql": null, "need_tables": [...]}` and the call is retried once. A `no such table` SQL error also adds that table. If selection fails, the code falls back to the full context. `parseSemanticContext()` splits the file on `## Table Schemas and Sample Data` and `### <Table>` headings, so keep those headings stable in `generate_semantic_context.py`. The fixed preamble (~3k tokens) is now the largest part of most prompts, so keep it lean.
+
+**Worker errors:** the bundled `worker.sql.js` throws on SQL errors instead of replying. `initWorker()`'s `onerror` turns that into `{error}` for `exec` calls, so the auto-repair loop can run, and it clears `workerBusy`.
 
 ### Starter questions
 
