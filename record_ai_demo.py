@@ -207,7 +207,7 @@ async def record_demo(question_index: int = 0, output_path: str = None):
         return False
 
     if os.getenv("GROQ_API_KEY"):
-        provider, model = "groq", "llama-3.3-70b-versatile"
+        provider, model = "groq", "openai/gpt-oss-120b"
     elif os.getenv("OPENAI_API_KEY"):
         provider, model = "openai", "gpt-4o-mini"
     else:

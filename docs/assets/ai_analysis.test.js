@@ -139,3 +139,31 @@ test('buildStage1SystemPrompt with selected tables is far smaller than the full 
     ai._state.parsedContext = null;
   }
 });
+
+// ─── Settings: retired model migration ───────────────────────────────────────
+function withStorage(init, fn) {
+  const store = Object.assign({}, init);
+  global.localStorage = {
+    getItem: k => (k in store ? store[k] : null),
+    setItem: (k, v) => { store[k] = String(v); },
+    removeItem: k => { delete store[k]; },
+  };
+  try { return fn(store); } finally { delete global.localStorage; }
+}
+
+test('loadSettings: a saved retired Groq model falls back to the current default', () => {
+  withStorage({ ai_provider: 'groq', ai_model: 'llama-3.3-70b-versatile', ai_model_custom: 'llama-3.3-70b-versatile' }, store => {
+    const s = ai.loadSettings();
+    assert.strictEqual(s.model, 'openai/gpt-oss-120b');
+    assert.ok(!('ai_model' in store) && !('ai_model_custom' in store), 'retired IDs cleared');
+  });
+});
+
+test('loadSettings: keeps a valid saved model; default follows the provider', () => {
+  withStorage({ ai_provider: 'groq', ai_model: 'openai/gpt-oss-20b' }, () => {
+    assert.strictEqual(ai.loadSettings().model, 'openai/gpt-oss-20b');
+  });
+  withStorage({ ai_provider: 'openai' }, () => {
+    assert.strictEqual(ai.loadSettings().model, 'gpt-4o-mini');
+  });
+});
