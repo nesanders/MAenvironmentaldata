@@ -38,17 +38,6 @@
   color: #c62828;
 }
 
-#ai-db-progress {
-  width: 150px;
-  height: 18px;
-}
-
-#ai-db-progress-label {
-  font-size: 0.8em;
-  color: #666;
-  min-width: 30px;
-}
-
 /* ─── Settings Panel ─────────────────────────────────────────────────────── */
 .ai-settings {
   border: 1px solid #ccc;

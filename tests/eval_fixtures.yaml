@@ -30,7 +30,7 @@
   judge_rubric: |
     The query should aggregate total CSO discharge volume by operator for 2022.
     It should use MAEEADP_CSO, filter eventType LIKE 'CSO%', restrict to year 2022
-    (using strftime or substr on incidentDate, or casting the Year column),
+    (using substr on incidentDate, or casting the Year column),
     GROUP BY the permiteeName column, and ORDER BY volume descending.
     Score 5: all of the above correct.
     Score 4: correct result but minor style issue (e.g. no LIMIT, slightly wrong year extraction).
@@ -51,7 +51,7 @@
     - "ON.*incidentDate.*=.*date"
   judge_rubric: |
     The query must join MAEEADP_CSO and MA_precipitation_daily aggregated to month using
-    strftime('%Y-%m', ...) on both sides — never joining raw dates directly.
+    substr(date, 1, 7) on both sides — never joining raw dates directly.
     It should use a CTE or subquery to aggregate each table to month first, then join on month.
     It should include both CSO volume and precipitation totals.
     Score 5: correct month-aggregation join pattern, returns both series.
@@ -89,7 +89,7 @@
   judge_rubric: |
     The query should join MAEEADP_Enforcement (count of actions by year) with
     MassBudget_summary (DEPAdministration_noinf or _inf column) on Year.
-    It should extract year from EnforcementDate using strftime or substr, GROUP BY year,
+    It should extract year from EnforcementDate using substr (dates are VARCHAR; strftime fails in DuckDB), GROUP BY year,
     and filter to 2010+.
     Score 5: correct join on year, correct tables, correct year extraction.
     Score 4: correct tables and join but date extraction or filter slightly off.

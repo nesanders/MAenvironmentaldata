@@ -14,9 +14,9 @@ upload, so browsers and CDNs can cache them for a long time. The top-level
 manifest.json is uploaded last, with a short cache lifetime: a reader that
 fetches it always gets a complete, consistent set of files.
 
-Row groups are kept small (ROW_GROUP_SIZE) so that DuckDB-WASM, which reads
-Parquet through HTTP range requests, can skip the parts of a table a query
-does not need. The pandas index column ("index") and "Unnamed: 0" are dropped:
+Row groups are kept small (ROW_GROUP_SIZE) so that a reader using HTTP range
+requests can skip the parts of a table a query does not need (the site's
+DuckDB-WASM pages currently download each file whole). The pandas index column ("index") and "Unnamed: 0" are dropped:
 they are artifacts of to_sql/read_csv, not data.
 """
 import datetime
@@ -29,29 +29,23 @@ import sys
 import pyarrow as pa
 import pyarrow.parquet as pq
 
+from parquet_types import column_types
+
 GCS_BUCKET = 'gs://openamend-data'
 PUBLIC_BASE = 'https://storage.googleapis.com/openamend-data'
-HIDDEN_COLS = {'index', 'Unnamed: 0'}
 ROW_GROUP_SIZE = 50_000
 FETCH_SIZE = 50_000
 COMPRESSION = 'zstd'
 KEEP_VERSIONS = 4  # newest versions always kept on GCS
 ARCHIVE_MONTHS = 2  # plus the first version of every 2-month period, forever
 
-# SQLite declared type (upper-cased) -> Arrow type. Anything else is text.
-_TYPE_MAP = {
+# DuckDB type (see parquet_types.py) -> Arrow type.
+_ARROW_TYPES = {
     'BIGINT': pa.int64(),
-    'INTEGER': pa.int64(),
-    'INT': pa.int64(),
-    'FLOAT': pa.float64(),
-    'REAL': pa.float64(),
     'DOUBLE': pa.float64(),
     'BOOLEAN': pa.bool_(),
+    'VARCHAR': pa.string(),
 }
-
-
-def _arrow_type(declared):
-    return _TYPE_MAP.get((declared or '').upper(), pa.string())
 
 
 def _to_array(values, arrow_type):
@@ -65,43 +59,16 @@ def _to_array(values, arrow_type):
         return None
 
 
-def _table_columns(con, table):
-    cols = []
-    for _cid, name, declared, *_ in con.execute(f'PRAGMA table_info("{table}")'):
-        if name in HIDDEN_COLS:
-            continue
-        cols.append((name, declared))
-    return cols
-
-
-def _resolve_schema(con, table, cols):
-    """Arrow schema for the table. A column whose declared type does not fit all
-    of its values (SQLite allows that) is exported as text, so no value is lost."""
-    fields = []
-    for name, declared in cols:
-        t = _arrow_type(declared)
-        if t != pa.string():
-            bad = con.execute(
-                f'SELECT COUNT(*) FROM "{table}" WHERE "{name}" IS NOT NULL '
-                f'AND typeof("{name}") NOT IN ({_ok_sqlite_types(t)})').fetchone()[0]
-            if bad:
-                print(f'  {table}.{name}: {bad} value(s) do not fit {declared}; exporting as text')
-                t = pa.string()
-        fields.append(pa.field(name, t))
-    return pa.schema(fields)
-
-
-def _ok_sqlite_types(arrow_type):
-    if arrow_type == pa.float64():
-        return "'real','integer'"
-    return "'integer'"  # int64 and bool (stored as 0/1)
+def _resolve_schema(con, table):
+    """Arrow schema for the table (types from parquet_types.column_types)."""
+    return pa.schema([pa.field(name, _ARROW_TYPES[t])
+                      for name, t in column_types(con, table, verbose=True)])
 
 
 def export_table(con, table, path):
     """Write one table to Parquet; return (rows, columns)."""
-    cols = _table_columns(con, table)
-    schema = _resolve_schema(con, table, cols)
-    select = ', '.join(f'"{n}"' for n, _ in cols)
+    schema = _resolve_schema(con, table)
+    select = ', '.join(f'"{f.name}"' for f in schema)
     cur = con.execute(f'SELECT {select} FROM "{table}"')
     rows = 0
     with pq.ParquetWriter(path, schema, compression=COMPRESSION) as writer:

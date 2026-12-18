@@ -80,7 +80,7 @@ conda activate amend_python
 
 ## Ask AMEND AI
 
-The [AI Analysis page](https://openamend.org/ai_analysis.html) lets users ask natural-language questions about the AMEND database. An AI model generates SQL, executes it client-side via sql.js, and renders interactive charts with Plotly — no data leaves your browser.
+The [AI Analysis page](https://openamend.org/ai_analysis.html) lets users ask natural-language questions about the AMEND database. An AI model generates SQL, executes it in the browser with [DuckDB-WASM](https://duckdb.org/docs/api/wasm/overview) over the weekly Parquet export, and renders interactive charts with Plotly — no data leaves your browser.
 
 <video src="docs/assets/ask-amend-demo.webm" width="100%" controls autoplay muted loop>
   <a href="docs/assets/ask-amend-demo.webm">Watch the demo</a>
@@ -88,7 +88,7 @@ The [AI Analysis page](https://openamend.org/ai_analysis.html) lets users ask na
 
 ## AI Analysis
 
-The [AI Analysis page](https://openamend.org/ai_analysis.html) lets users ask natural-language questions about the database. The LLM generates SQL, executes it client-side via sql.js, and renders results with Plotly.
+The [AI Analysis page](https://openamend.org/ai_analysis.html) lets users ask natural-language questions about the database. The LLM generates SQL, runs it in the browser with DuckDB-WASM (downloading only the tables the query names), and renders results with Plotly.
 
 ### Semantic context
 
@@ -156,5 +156,5 @@ All major providers (Groq, OpenAI, Google Gemini) allow creating limited-scope A
 * [chart.js](http://www.chartjs.org/) — interactive charts
 * [Plotly](https://plotly.com/javascript/) — interactive choropleth maps (all analysis maps)
 * [MapShaper](http://mapshaper.org/) — convert MassGIS shapefiles to GeoJSON
-* [sql.js](https://github.com/kripken/sql.js/blob/master/README.md) — browser-based SQLite querying
+* [DuckDB-WASM](https://duckdb.org/docs/api/wasm/overview) — in-browser SQL over Parquet (Data Explorer and AI Analysis)
 * [pdfplumber](https://github.com/jsvine/pdfplumber) — programmatic PDF table extraction (used for ECOS reports 2016–2023 via `get_ECOS_data.py`)

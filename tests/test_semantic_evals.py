@@ -17,7 +17,9 @@ these sections in generate_semantic_context.py, the evals will catch it.
 
 Requires:
   - GROQ_API_KEY (preferred; model overridable with EVAL_MODEL) or OPENAI_API_KEY
-  - AMEND.db at get_data/AMEND.db or downloadable from GCS
+  - duckdb (the AI Analysis page runs queries in DuckDB-WASM over the Parquet export,
+    so the evals do too). Tables come from AMEND_PARQUET_DIR (a folder holding
+    manifest.json and the .parquet files) or are downloaded from GCS.
 
 Run with:
   pytest tests/test_semantic_evals.py -v
@@ -29,8 +31,9 @@ import hashlib
 import json
 import os
 import re
-import sqlite3
+import tempfile
 import time
+import urllib.request
 
 import pytest
 import yaml
@@ -41,10 +44,7 @@ EVAL_CONFIG_PATH = os.path.join(os.path.dirname(__file__), "eval_config.yaml")
 RESULTS_DIR = os.path.join(os.path.dirname(__file__), "eval_results")
 SUMMARY_PATH = os.path.join(RESULTS_DIR, "summary.json")
 SEMANTIC_CONTEXT_PATH = os.path.join(REPO_ROOT, "docs", "assets", "db_semantic_context.txt")
-DB_CANDIDATES = [
-    os.path.join(REPO_ROOT, "get_data", "AMEND.db"),
-    os.path.join(REPO_ROOT, "AMEND.db"),
-]
+MANIFEST_URL = "https://storage.googleapis.com/openamend-data/parquet/manifest.json"
 
 # Eval providers, tried in order. GitHub Models is no longer usable: the old
 # models.inference.ai.azure.com host does not resolve, and as of Dec 2026
@@ -73,11 +73,34 @@ def _load_config():
     return {}
 
 
-def _find_db():
-    for path in DB_CANDIDATES:
-        if os.path.exists(path):
-            return path
-    return None
+def _parquet_dir():
+    """A folder holding manifest.json and the Parquet files: AMEND_PARQUET_DIR, or a
+    temporary download of the current published build (~41 MB)."""
+    local = os.environ.get("AMEND_PARQUET_DIR")
+    if local:
+        return local
+    folder = tempfile.mkdtemp(prefix="amend_parquet_")
+    with urllib.request.urlopen(MANIFEST_URL, timeout=60) as r:
+        manifest = json.load(r)
+    base = manifest["base_url"].rstrip("/") + "/"
+    for info in manifest["tables"].values():
+        urllib.request.urlretrieve(base + info["file"], os.path.join(folder, info["file"]))
+    with open(os.path.join(folder, "manifest.json"), "w") as f:
+        json.dump(manifest, f)
+    return folder
+
+
+def _open_duckdb(folder):
+    """An in-memory DuckDB connection with one view per table, as on the page."""
+    import duckdb
+
+    with open(os.path.join(folder, "manifest.json")) as f:
+        manifest = json.load(f)
+    con = duckdb.connect()
+    for name, info in manifest["tables"].items():
+        path = os.path.join(folder, info["file"]).replace("'", "''")
+        con.execute(f'CREATE VIEW "{name}" AS SELECT * FROM read_parquet(\'{path}\')')
+    return con
 
 
 def _semantic_context_hash():
@@ -192,8 +215,8 @@ def _generate_sql(client, model, semantic_context, question):
             {
                 "role": "system",
                 "content": (
-                    "You are a SQLite expert. Given a question and database context, "
-                    "return ONLY a SQLite SQL query that answers the question. "
+                    "You are a DuckDB SQL expert. Given a question and database context, "
+                    "return ONLY a DuckDB SQL query that answers the question. "
                     "Wrap the SQL in a ```sql code block. No explanation."
                 ),
             },
@@ -241,17 +264,14 @@ def _judge_sql(client, model, question, sql, rubric, schema_excerpt):
         return {"score": 1, "reason": f"Judge returned unparseable JSON: {raw[:200]}", "fatal": False}
 
 
-def _run_sql(db_path, sql):
-    con = sqlite3.connect(db_path)
+def _run_sql(con, sql):
     try:
-        cursor = con.execute(sql)
+        cursor = con.cursor().execute(sql)
         rows = cursor.fetchall()
         cols = [d[0] for d in cursor.description] if cursor.description else []
         return rows, cols, None
     except Exception as e:
         return [], [], str(e)
-    finally:
-        con.close()
 
 
 # ---------------------------------------------------------------------------
@@ -301,14 +321,15 @@ def semantic_context():
 
 
 @pytest.fixture(scope="session")
-def db_path():
-    path = _find_db()
-    if path is None:
-        pytest.skip(
-            "AMEND.db not found. Run assemble_db.py --no-upload first, "
-            "or download from gs://openamend-data/amend.db"
-        )
-    return path
+def duck():
+    pytest.importorskip("duckdb")
+    try:
+        folder = _parquet_dir()
+    except Exception as e:  # no network, or the manifest moved
+        pytest.skip(f"Parquet tables unavailable ({e}); set AMEND_PARQUET_DIR")
+    con = _open_duckdb(folder)
+    yield con
+    con.close()
 
 
 @pytest.fixture(scope="session")
@@ -332,7 +353,7 @@ fixtures = _load_fixtures()
 
 
 @pytest.mark.parametrize("case", fixtures, ids=[c["id"] for c in fixtures])
-def test_eval_case(case, semantic_context, db_path, llm_client, all_results):
+def test_eval_case(case, semantic_context, duck, llm_client, all_results):
     client, model = llm_client
     question = case["question"]
     t0 = time.monotonic()
@@ -345,7 +366,7 @@ def test_eval_case(case, semantic_context, db_path, llm_client, all_results):
     sql = _extract_sql(raw_response)
 
     # --- Hard assertions ---
-    rows, _, error = _run_sql(db_path, sql)
+    rows, _, error = _run_sql(duck, sql)
 
     hard_pass = True
     hard_failure_reason = None

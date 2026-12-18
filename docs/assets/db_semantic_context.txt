@@ -1,7 +1,14 @@
 # AMEND Database Semantic Context
-Generated: 2026-12-17
+Generated: 2026-12-18
 
 ## Global Data Notes
+
+- **SQL dialect: DuckDB** (not SQLite). LIKE is case-sensitive: use ILIKE, or UPPER() on both sides.
+  `/` returns a decimal (`//` is integer division). Window functions and QUALIFY are supported.
+  SQLite's julianday(), datetime(), date('now') and total() do not exist: use current_date,
+  date_diff('day', a, b), sum(). VARCHAR columns holding numbers need TRY_CAST(col AS DOUBLE).
+  Every non-aggregated SELECT column must be in GROUP BY. In GROUP BY, a name that is also a table
+  column means the column, not your SELECT alias: prefer GROUP BY 1, 2 or aliases unlike column names.
 
 - **ALL CAPS strings**: Geographic text fields (municipality, Town, waterBody, DischargesBody) are stored in ALL CAPS.
   Always filter with: WHERE UPPER(column) = UPPER('value')  or  WHERE UPPER(column) LIKE UPPER('%value%')
@@ -23,8 +30,9 @@ Generated: 2026-12-17
   MAEEADP_CSO.municipality, but Census_ACS has no EJSCREEN percentile data.
 
 - **Date formats**: InspectionDate, EnforcementDate, FinalDecisionDate are YYYY-MM-DD strings.
-  incidentDate (MAEEADP_CSO) is YYYY-MM-DD HH:MM:SS — use substr(incidentDate, 1, 10) or strftime('%Y-%m', incidentDate) to extract date/month.
-  Extract year with: strftime('%Y', date_col) or substr(date_col, 1, 4).
+  incidentDate (MAEEADP_CSO) is YYYY-MM-DD HH:MM:SS. Dates are VARCHAR, so strftime() fails on them:
+  use substr(col, 1, 4) for the year, substr(col, 1, 7) for YYYY-MM, substr(col, 1, 10) for the date,
+  and CAST(substr(col, 1, 10) AS DATE) before date arithmetic.
 
 ## Key Join Relationships
 
@@ -39,13 +47,13 @@ Generated: 2026-12-17
 
 - **Precipitation + CSO by month** (IMPORTANT: incidentDate is YYYY-MM-DD HH:MM:SS, date is YYYY-MM-DD — never join them directly with =, always aggregate to month first):
   WITH monthly_cso AS (
-    SELECT strftime('%Y-%m', incidentDate) AS month, SUM(volumnOfEvent) AS total_vol
+    SELECT substr(incidentDate, 1, 7) AS ym, SUM(volumnOfEvent) AS total_vol
     FROM MAEEADP_CSO WHERE eventType LIKE 'CSO%' GROUP BY 1
   ), monthly_precip AS (
-    SELECT strftime('%Y-%m', date) AS month, SUM(precip_in_avg) AS total_precip
+    SELECT substr(date, 1, 7) AS ym, SUM(precip_in_avg) AS total_precip
     FROM MA_precipitation_daily GROUP BY 1
   )
-  SELECT c.month, c.total_vol, p.total_precip FROM monthly_cso c JOIN monthly_precip p ON c.month = p.month ORDER BY 1
+  SELECT c.ym, c.total_vol, p.total_precip FROM monthly_cso c JOIN monthly_precip p ON c.ym = p.ym ORDER BY 1
 
 - **CSO watershed choropleth** (use this pattern for watershed-level CSO aggregations):
   MAEEADP_CSO JOIN CSO_WatershedMapping ON MAEEADP_CSO.waterBody = CSO_WatershedMapping.waterBody
@@ -104,7 +112,7 @@ Lookup table: manually verified mapping from CSO waterBody names (ALL CAPS, from
 
 ```sql
 CREATE TABLE "CSO_303d_Mapping" (
-  csoWaterBody TEXT, waterbody303d TEXT
+  csoWaterBody VARCHAR, waterbody303d VARCHAR
 )
 ```
 
@@ -126,7 +134,7 @@ Lookup table mapping each MAEEADP_CSO.waterBody value to its containing major MA
 
 ```sql
 CREATE TABLE "CSO_WatershedMapping" (
-  waterBody TEXT, watershed TEXT
+  waterBody VARCHAR, watershed VARCHAR
 )
 ```
 
@@ -148,7 +156,7 @@ Census American Community Survey data for MA subdivisions. Key fields: Subdivisi
 
 ```sql
 CREATE TABLE "Census_ACS" (
-  population_acs52014 FLOAT, per_capita_income_acs52014 FLOAT, Subdivision TEXT
+  population_acs52014 DOUBLE, per_capita_income_acs52014 DOUBLE, Subdivision VARCHAR
 )
 ```
 
@@ -166,10 +174,10 @@ US state population estimates by year (2000–2024). Wide format: one row per st
 
 ```sql
 CREATE TABLE "Census_statepop" (
-  "2000" FLOAT, "2001" FLOAT, "2002" FLOAT, "2003" FLOAT, "2004" FLOAT, "2005" FLOAT, "2006" FLOAT,
-  "2007" FLOAT, "2008" FLOAT, "2009" FLOAT, "2010" FLOAT, "2011" FLOAT, "2012" FLOAT, "2013" FLOAT,
-  "2014" FLOAT, "2015" FLOAT, "2016" FLOAT, "2017" FLOAT, "2018" FLOAT, "2019" FLOAT, "2020" FLOAT,
-  "2021" FLOAT, "2022" FLOAT, "2023" FLOAT, "2024" FLOAT, State TEXT
+  "2000" DOUBLE, "2001" DOUBLE, "2002" DOUBLE, "2003" DOUBLE, "2004" DOUBLE, "2005" DOUBLE, "2006" DOUBLE,
+  "2007" DOUBLE, "2008" DOUBLE, "2009" DOUBLE, "2010" DOUBLE, "2011" DOUBLE, "2012" DOUBLE, "2013" DOUBLE,
+  "2014" DOUBLE, "2015" DOUBLE, "2016" DOUBLE, "2017" DOUBLE, "2018" DOUBLE, "2019" DOUBLE, "2020" DOUBLE,
+  "2021" DOUBLE, "2022" DOUBLE, "2023" DOUBLE, "2024" DOUBLE, State VARCHAR
 )
 ```
 
@@ -183,11 +191,11 @@ CREATE TABLE "Census_statepop" (
 ---
 
 ### ECOS_budgets (4,694 rows)
-ECOS (Environmental Council of the States) budget survey comparing state environmental agency budgets nationally. Data covers FY2009–FY2023 from four published Green Reports. Key fields: State (full name, e.g. "Massachusetts"), BudgetDetail (spending category, e.g. "Environmental Agency Budget", "Amount from Federal Government"), value (dollars), Year. Values are total dollar amounts, not per-capita. To compute per-capita spending, join to Census_statepop on State name and divide by the population for that year. IMPORTANT: the latest ECOS Year is '2023' (Census_statepop goes to 2024, but there is no ECOS 2024). Year is TEXT and some values end in "_old" (superseded figures from an earlier report): exclude them with Year NOT LIKE '%_old'. Each state has one row per BudgetDetail per year, so filter to one category (usually BudgetDetail = 'Environmental Agency Budget') rather than summing all rows, which mixes dollars and percents. Example: SELECT e.State, CAST(e.value AS REAL) / p."2023" AS per_capita FROM ECOS_budgets e JOIN Census_statepop p ON p.State = e.State WHERE e.Year = '2023' AND e.BudgetDetail = 'Environmental Agency Budget' ORDER BY per_capita DESC.
+ECOS (Environmental Council of the States) budget survey comparing state environmental agency budgets nationally. Data covers FY2009–FY2023 from four published Green Reports. Key fields: State (full name, e.g. "Massachusetts"), BudgetDetail (spending category, e.g. "Environmental Agency Budget", "Amount from Federal Government"), value (dollars), Year. Values are total dollar amounts, not per-capita. To compute per-capita spending, join to Census_statepop on State name and divide by the population for that year. IMPORTANT: the latest ECOS Year is '2023' (Census_statepop goes to 2024, but there is no ECOS 2024). Year is TEXT and some values end in "_old" (superseded figures from an earlier report): exclude them with Year NOT LIKE '%_old'. Each state has one row per BudgetDetail per year, so filter to one category (usually BudgetDetail = 'Environmental Agency Budget') rather than summing all rows, which mixes dollars and percents. Example: SELECT e.State, TRY_CAST(e.value AS DOUBLE) / p."2023" AS per_capita FROM ECOS_budgets e JOIN Census_statepop p ON p.State = e.State WHERE e.Year = '2023' AND e.BudgetDetail = 'Environmental Agency Budget' ORDER BY per_capita DESC.
 
 ```sql
 CREATE TABLE "ECOS_budgets" (
-  State TEXT, BudgetDetail TEXT, value TEXT, Year TEXT
+  State VARCHAR, BudgetDetail VARCHAR, value VARCHAR, Year VARCHAR
 )
 ```
 
@@ -209,9 +217,10 @@ EPA Region 1 NPDES (water discharge) permit listings for MA facilities. Key fiel
 
 ```sql
 CREATE TABLE "EPARegion1_permits" (
-  "City_/_Town_(Receiving_Water)" TEXT, "Applicant_/_Facility_Name" TEXT, Permit_Number TEXT,
-  Date_of_Issuance TEXT, "City/Town" TEXT, Facility_Name TEXT, Facility_name_clean TEXT, Permit_URL TEXT,
-  Stage TEXT, State TEXT, Watershed TEXT, "City_/_Town" TEXT, Comment_Period_Dates TEXT
+  "City_/_Town_(Receiving_Water)" VARCHAR, "Applicant_/_Facility_Name" VARCHAR, Permit_Number VARCHAR,
+  Date_of_Issuance VARCHAR, "City/Town" VARCHAR, Facility_Name VARCHAR, Facility_name_clean VARCHAR,
+  Permit_URL VARCHAR, Stage VARCHAR, State VARCHAR, Watershed VARCHAR, "City_/_Town" VARCHAR,
+  Comment_Period_Dates VARCHAR
 )
 ```
 
@@ -233,9 +242,9 @@ MassGIS / EPA ATTAINS: Massachusetts 303(d) Integrated List of Waters. Section 3
 
 ```sql
 CREATE TABLE "EPA_303d_Impairments" (
-  reportingCycle BIGINT, auId TEXT, waterbody TEXT, watershed TEXT, waterType TEXT, auSize FLOAT,
-  sizeUnit TEXT, useClass TEXT, category TEXT, designatedUse TEXT, attainment TEXT, cause TEXT, source TEXT,
-  tmdlId TEXT, hasTmdl BIGINT
+  reportingCycle BIGINT, auId VARCHAR, waterbody VARCHAR, watershed VARCHAR, waterType VARCHAR, auSize DOUBLE,
+  sizeUnit VARCHAR, useClass VARCHAR, category VARCHAR, designatedUse VARCHAR, attainment VARCHAR,
+  cause VARCHAR, source VARCHAR, tmdlId VARCHAR, hasTmdl BIGINT
 )
 ```
 
@@ -270,29 +279,30 @@ EPA EJScreen environmental justice screening data for MA census block groups (20
 ```sql
 CREATE TABLE "EPA_EJSCREEN_2017" (
   OBJECTID BIGINT, ID BIGINT, ACSTOTPOP BIGINT, ACSIPOVBAS BIGINT, ACSEDUCBAS BIGINT, ACSTOTHH BIGINT,
-  ACSTOTHU BIGINT, MINORPOP BIGINT, MINORPCT FLOAT, LOWINCOME BIGINT, LOWINCPCT FLOAT, LESSHS BIGINT,
-  LESSHSPCT FLOAT, LINGISO BIGINT, LINGISOPCT FLOAT, UNDER5 BIGINT, UNDER5PCT FLOAT, OVER64 BIGINT,
-  OVER64PCT FLOAT, PRE1960 BIGINT, PRE1960PCT FLOAT, VULEOPCT FLOAT, VULSVI6PCT FLOAT, VULEO FLOAT,
-  VULSVI6 FLOAT, DISPEO FLOAT, DISPSVI6 FLOAT, DSLPM FLOAT, CANCER FLOAT, RESP FLOAT, PTRAF FLOAT, PWDIS FLOAT,
-  PNPL FLOAT, PRMP FLOAT, PTSDF FLOAT, OZONE FLOAT, PM25 FLOAT, D_LDPNT_2 FLOAT, D_DSLPM_2 FLOAT,
-  D_CANCR_2 FLOAT, D_RESP_2 FLOAT, D_PTRAF_2 FLOAT, D_PWDIS_2 FLOAT, D_PNPL_2 FLOAT, D_PRMP_2 FLOAT,
-  D_PTSDF_2 FLOAT, D_OZONE_2 FLOAT, D_PM25_2 FLOAT, STATE_NAME TEXT, ST_ABBREV TEXT, REGION BIGINT,
-  P_MINORPCT FLOAT, P_LWINCPCT FLOAT, P_LESHSPCT FLOAT, P_LNGISPCT FLOAT, P_UNDR5PCT FLOAT, P_OVR64PCT FLOAT,
-  P_LDPNT FLOAT, P_VULEOPCT FLOAT, P_VSVI6PCT FLOAT, P_DSLPM FLOAT, P_CANCR FLOAT, P_RESP FLOAT, P_PTRAF FLOAT,
-  P_PWDIS FLOAT, P_PNPL FLOAT, P_PRMP FLOAT, P_PTSDF FLOAT, P_OZONE FLOAT, P_PM25 FLOAT, P_LDPNT_D2 FLOAT,
-  P_DSLPM_D2 FLOAT, P_CANCR_D2 FLOAT, P_RESP_D2 FLOAT, P_PTRAF_D2 FLOAT, P_PWDIS_D2 FLOAT, P_PNPL_D2 FLOAT,
-  P_PRMP_D2 FLOAT, P_PTSDF_D2 FLOAT, P_OZONE_D2 FLOAT, P_PM25_D2 FLOAT, B_MINORPCT BIGINT, B_LWINCPCT BIGINT,
-  B_LESHSPCT BIGINT, B_LNGISPCT BIGINT, B_UNDR5PCT BIGINT, B_OVR64PCT BIGINT, B_LDPNT BIGINT,
-  B_VULEOPCT BIGINT, B_VSVI6PCT BIGINT, B_DSLPM BIGINT, B_CANCR BIGINT, B_RESP BIGINT, B_PTRAF BIGINT,
-  B_PWDIS BIGINT, B_PNPL BIGINT, B_PRMP BIGINT, B_PTSDF BIGINT, B_OZONE FLOAT, B_PM25 FLOAT, B_LDPNT_D2 BIGINT,
-  B_DSLPM_D2 BIGINT, B_CANCR_D2 BIGINT, B_RESP_D2 BIGINT, B_PTRAF_D2 BIGINT, B_PWDIS_D2 BIGINT,
-  B_PNPL_D2 BIGINT, B_PRMP_D2 BIGINT, B_PTSDF_D2 BIGINT, B_OZONE_D2 FLOAT, B_PM25_D2 FLOAT, T_MINORPCT TEXT,
-  T_LWINCPCT TEXT, T_LESHSPCT TEXT, T_LNGISPCT TEXT, T_UNDR5PCT TEXT, T_OVR64PCT TEXT, T_VULEOPCT TEXT,
-  T_VSVI6PCT TEXT, T_LDPNT TEXT, T_LDPNT_D2 TEXT, T_DSLPM TEXT, T_DSLPM_D2 TEXT, T_CANCR TEXT, T_CANCR_D2 TEXT,
-  T_RESP TEXT, T_RESP_D2 TEXT, T_PTRAF TEXT, T_PTRAF_D2 TEXT, T_PWDIS TEXT, T_PWDIS_D2 TEXT, T_PNPL TEXT,
-  T_PNPL_D2 TEXT, T_PRMP TEXT, T_PRMP_D2 TEXT, T_PTSDF TEXT, T_PTSDF_D2 TEXT, T_OZONE TEXT, T_OZONE_D2 TEXT,
-  T_PM25 TEXT, T_PM25_D2 TEXT, AREALAND FLOAT, AREAWATER FLOAT, NPL_CNT BIGINT, TSDF_CNT BIGINT,
-  Shape_Length FLOAT, Shape_Area FLOAT
+  ACSTOTHU BIGINT, MINORPOP BIGINT, MINORPCT DOUBLE, LOWINCOME BIGINT, LOWINCPCT DOUBLE, LESSHS BIGINT,
+  LESSHSPCT DOUBLE, LINGISO BIGINT, LINGISOPCT DOUBLE, UNDER5 BIGINT, UNDER5PCT DOUBLE, OVER64 BIGINT,
+  OVER64PCT DOUBLE, PRE1960 BIGINT, PRE1960PCT DOUBLE, VULEOPCT DOUBLE, VULSVI6PCT DOUBLE, VULEO DOUBLE,
+  VULSVI6 DOUBLE, DISPEO DOUBLE, DISPSVI6 DOUBLE, DSLPM DOUBLE, CANCER DOUBLE, RESP DOUBLE, PTRAF DOUBLE,
+  PWDIS DOUBLE, PNPL DOUBLE, PRMP DOUBLE, PTSDF DOUBLE, OZONE DOUBLE, PM25 DOUBLE, D_LDPNT_2 DOUBLE,
+  D_DSLPM_2 DOUBLE, D_CANCR_2 DOUBLE, D_RESP_2 DOUBLE, D_PTRAF_2 DOUBLE, D_PWDIS_2 DOUBLE, D_PNPL_2 DOUBLE,
+  D_PRMP_2 DOUBLE, D_PTSDF_2 DOUBLE, D_OZONE_2 DOUBLE, D_PM25_2 DOUBLE, STATE_NAME VARCHAR, ST_ABBREV VARCHAR,
+  REGION BIGINT, P_MINORPCT DOUBLE, P_LWINCPCT DOUBLE, P_LESHSPCT DOUBLE, P_LNGISPCT DOUBLE, P_UNDR5PCT DOUBLE,
+  P_OVR64PCT DOUBLE, P_LDPNT DOUBLE, P_VULEOPCT DOUBLE, P_VSVI6PCT DOUBLE, P_DSLPM DOUBLE, P_CANCR DOUBLE,
+  P_RESP DOUBLE, P_PTRAF DOUBLE, P_PWDIS DOUBLE, P_PNPL DOUBLE, P_PRMP DOUBLE, P_PTSDF DOUBLE, P_OZONE DOUBLE,
+  P_PM25 DOUBLE, P_LDPNT_D2 DOUBLE, P_DSLPM_D2 DOUBLE, P_CANCR_D2 DOUBLE, P_RESP_D2 DOUBLE, P_PTRAF_D2 DOUBLE,
+  P_PWDIS_D2 DOUBLE, P_PNPL_D2 DOUBLE, P_PRMP_D2 DOUBLE, P_PTSDF_D2 DOUBLE, P_OZONE_D2 DOUBLE,
+  P_PM25_D2 DOUBLE, B_MINORPCT BIGINT, B_LWINCPCT BIGINT, B_LESHSPCT BIGINT, B_LNGISPCT BIGINT,
+  B_UNDR5PCT BIGINT, B_OVR64PCT BIGINT, B_LDPNT BIGINT, B_VULEOPCT BIGINT, B_VSVI6PCT BIGINT, B_DSLPM BIGINT,
+  B_CANCR BIGINT, B_RESP BIGINT, B_PTRAF BIGINT, B_PWDIS BIGINT, B_PNPL BIGINT, B_PRMP BIGINT, B_PTSDF BIGINT,
+  B_OZONE DOUBLE, B_PM25 DOUBLE, B_LDPNT_D2 BIGINT, B_DSLPM_D2 BIGINT, B_CANCR_D2 BIGINT, B_RESP_D2 BIGINT,
+  B_PTRAF_D2 BIGINT, B_PWDIS_D2 BIGINT, B_PNPL_D2 BIGINT, B_PRMP_D2 BIGINT, B_PTSDF_D2 BIGINT,
+  B_OZONE_D2 DOUBLE, B_PM25_D2 DOUBLE, T_MINORPCT VARCHAR, T_LWINCPCT VARCHAR, T_LESHSPCT VARCHAR,
+  T_LNGISPCT VARCHAR, T_UNDR5PCT VARCHAR, T_OVR64PCT VARCHAR, T_VULEOPCT VARCHAR, T_VSVI6PCT VARCHAR,
+  T_LDPNT VARCHAR, T_LDPNT_D2 VARCHAR, T_DSLPM VARCHAR, T_DSLPM_D2 VARCHAR, T_CANCR VARCHAR,
+  T_CANCR_D2 VARCHAR, T_RESP VARCHAR, T_RESP_D2 VARCHAR, T_PTRAF VARCHAR, T_PTRAF_D2 VARCHAR, T_PWDIS VARCHAR,
+  T_PWDIS_D2 VARCHAR, T_PNPL VARCHAR, T_PNPL_D2 VARCHAR, T_PRMP VARCHAR, T_PRMP_D2 VARCHAR, T_PTSDF VARCHAR,
+  T_PTSDF_D2 VARCHAR, T_OZONE VARCHAR, T_OZONE_D2 VARCHAR, T_PM25 VARCHAR, T_PM25_D2 VARCHAR, AREALAND DOUBLE,
+  AREAWATER DOUBLE, NPL_CNT BIGINT, TSDF_CNT BIGINT, Shape_Length DOUBLE, Shape_Area DOUBLE
 )
 ```
 
@@ -310,43 +320,46 @@ EPA EJScreen environmental justice screening data for MA census block groups (20
 
 ```sql
 CREATE TABLE "EPA_EJSCREEN_2023" (
-  OID_ BIGINT, ID BIGINT, STATE_NAME TEXT, ST_ABBREV TEXT, CNTY_NAME TEXT, REGION BIGINT, ACSTOTPOP FLOAT,
-  ACSIPOVBAS FLOAT, ACSEDUCBAS FLOAT, ACSTOTHH FLOAT, ACSTOTHU FLOAT, ACSUNEMPBAS FLOAT, DEMOGIDX_2 FLOAT,
-  DEMOGIDX_5 FLOAT, PEOPCOLOR FLOAT, MINORPCT FLOAT, LOWINCOME FLOAT, LOWINCPCT FLOAT, UNEMPLOYED FLOAT,
-  UNEMPPCT FLOAT, LINGISO FLOAT, LINGISOPCT FLOAT, LESSHS FLOAT, LESSHSPCT FLOAT, UNDER5 FLOAT,
-  UNDER5PCT FLOAT, OVER64 FLOAT, OVER64PCT FLOAT, LIFEEXPPCT FLOAT, PM25 FLOAT, OZONE FLOAT, DSLPM FLOAT,
-  CANCER FLOAT, RESP FLOAT, RSEI_AIR FLOAT, PTRAF FLOAT, PRE1960 FLOAT, PRE1960PCT FLOAT, PNPL FLOAT,
-  PRMP FLOAT, PTSDF FLOAT, UST FLOAT, PWDIS FLOAT, D2_PM25 FLOAT, D5_PM25 FLOAT, D2_OZONE FLOAT,
-  D5_OZONE FLOAT, D2_DSLPM FLOAT, D5_DSLPM FLOAT, D2_CANCER FLOAT, D5_CANCER FLOAT, D2_RESP FLOAT,
-  D5_RESP FLOAT, D2_RSEI_AIR FLOAT, D5_RSEI_AIR FLOAT, D2_PTRAF FLOAT, D5_PTRAF FLOAT, D2_LDPNT FLOAT,
-  D5_LDPNT FLOAT, D2_PNPL FLOAT, D5_PNPL FLOAT, D2_PRMP FLOAT, D5_PRMP FLOAT, D2_PTSDF FLOAT, D5_PTSDF FLOAT,
-  D2_UST FLOAT, D5_UST FLOAT, D2_PWDIS FLOAT, D5_PWDIS FLOAT, P_DEMOGIDX_2 FLOAT, P_DEMOGIDX_5 FLOAT,
-  P_PEOPCOLORPCT FLOAT, P_LOWINCPCT FLOAT, P_UNEMPPCT FLOAT, P_LINGISOPCT FLOAT, P_LESSHSPCT FLOAT,
-  P_UNDER5PCT FLOAT, P_OVER64PCT FLOAT, P_LIFEEXPPCT FLOAT, P_PM25 FLOAT, P_OZONE FLOAT, P_DSLPM FLOAT,
-  P_CANCER FLOAT, P_RESP FLOAT, P_RSEI_AIR FLOAT, P_PTRAF FLOAT, P_LDPNT FLOAT, P_PNPL FLOAT, P_PRMP FLOAT,
-  P_PTSDF FLOAT, P_UST FLOAT, P_PWDIS FLOAT, P_D2_PM25 FLOAT, P_D5_PM25 FLOAT, P_D2_OZONE FLOAT,
-  P_D5_OZONE FLOAT, P_D2_DSLPM FLOAT, P_D5_DSLPM FLOAT, P_D2_CANCER FLOAT, P_D5_CANCER FLOAT, P_D2_RESP FLOAT,
-  P_D5_RESP FLOAT, P_D2_RSEI_AIR FLOAT, P_D5_RSEI_AIR FLOAT, P_D2_PTRAF FLOAT, P_D5_PTRAF FLOAT,
-  P_D2_LDPNT FLOAT, P_D5_LDPNT FLOAT, P_D2_PNPL FLOAT, P_D5_PNPL FLOAT, P_D2_PRMP FLOAT, P_D5_PRMP FLOAT,
-  P_D2_PTSDF FLOAT, P_D5_PTSDF FLOAT, P_D2_UST FLOAT, P_D5_UST FLOAT, P_D2_PWDIS FLOAT, P_D5_PWDIS FLOAT,
-  B_DEMOGIDX_2 FLOAT, B_DEMOGIDX_5 FLOAT, B_PEOPCOLORPCT FLOAT, B_LOWINCPCT FLOAT, B_UNEMPPCT FLOAT,
-  B_LINGISOPCT FLOAT, B_LESSHSPCT FLOAT, B_UNDER5PCT FLOAT, B_OVER64PCT FLOAT, B_LIFEEXPPCT FLOAT,
-  B_PM25 FLOAT, B_OZONE FLOAT, B_DSLPM FLOAT, B_CANCER FLOAT, B_RESP FLOAT, B_RSEI_AIR FLOAT, B_PTRAF FLOAT,
-  B_LDPNT FLOAT, B_PNPL FLOAT, B_PRMP FLOAT, B_PTSDF FLOAT, B_UST FLOAT, B_PWDIS FLOAT, B_D2_PM25 FLOAT,
-  B_D5_PM25 FLOAT, B_D2_OZONE FLOAT, B_D5_OZONE FLOAT, B_D2_DSLPM FLOAT, B_D5_DSLPM FLOAT, B_D2_CANCER FLOAT,
-  B_D5_CANCER FLOAT, B_D2_RESP FLOAT, B_D5_RESP FLOAT, B_D2_RSEI_AIR FLOAT, B_D5_RSEI_AIR FLOAT,
-  B_D2_PTRAF FLOAT, B_D5_PTRAF FLOAT, B_D2_LDPNT FLOAT, B_D5_LDPNT FLOAT, B_D2_PNPL FLOAT, B_D5_PNPL FLOAT,
-  B_D2_PRMP FLOAT, B_D5_PRMP FLOAT, B_D2_PTSDF FLOAT, B_D5_PTSDF FLOAT, B_D2_UST FLOAT, B_D5_UST FLOAT,
-  B_D2_PWDIS FLOAT, B_D5_PWDIS FLOAT, T_DEMOGIDX_2 TEXT, T_DEMOGIDX_5 TEXT, T_PEOPCOLORPCT TEXT,
-  T_LOWINCPCT TEXT, T_UNEMPPCT TEXT, T_LINGISOPCT TEXT, T_LESSHSPCT TEXT, T_UNDER5PCT TEXT, T_OVER64PCT TEXT,
-  T_LIFEEXPPCT TEXT, T_PM25 TEXT, T_OZONE TEXT, T_DSLPM TEXT, T_CANCER TEXT, T_RESP TEXT, T_RSEI_AIR TEXT,
-  T_PTRAF TEXT, T_LDPNT TEXT, T_PNPL TEXT, T_PRMP TEXT, T_PTSDF TEXT, T_UST TEXT, T_PWDIS TEXT, T_D2_PM25 TEXT,
-  T_D5_PM25 TEXT, T_D2_OZONE TEXT, T_D5_OZONE TEXT, T_D2_DSLPM TEXT, T_D5_DSLPM TEXT, T_D2_CANCER TEXT,
-  T_D5_CANCER TEXT, T_D2_RESP TEXT, T_D5_RESP TEXT, T_D2_RSEI_AIR TEXT, T_D5_RSEI_AIR TEXT, T_D2_PTRAF TEXT,
-  T_D5_PTRAF TEXT, T_D2_LDPNT TEXT, T_D5_LDPNT TEXT, T_D2_PNPL TEXT, T_D5_PNPL TEXT, T_D2_PRMP TEXT,
-  T_D5_PRMP TEXT, T_D2_PTSDF TEXT, T_D5_PTSDF TEXT, T_D2_UST TEXT, T_D5_UST TEXT, T_D2_PWDIS TEXT,
-  T_D5_PWDIS TEXT, AREALAND FLOAT, AREAWATER FLOAT, NPL_CNT BIGINT, TSDF_CNT BIGINT, EXCEED_COUNT_80 BIGINT,
-  EXCEED_COUNT_80_SUP FLOAT, Shape_Length FLOAT, Shape_Area FLOAT
+  OID_ BIGINT, ID BIGINT, STATE_NAME VARCHAR, ST_ABBREV VARCHAR, CNTY_NAME VARCHAR, REGION BIGINT,
+  ACSTOTPOP DOUBLE, ACSIPOVBAS DOUBLE, ACSEDUCBAS DOUBLE, ACSTOTHH DOUBLE, ACSTOTHU DOUBLE, ACSUNEMPBAS DOUBLE,
+  DEMOGIDX_2 DOUBLE, DEMOGIDX_5 DOUBLE, PEOPCOLOR DOUBLE, MINORPCT DOUBLE, LOWINCOME DOUBLE, LOWINCPCT DOUBLE,
+  UNEMPLOYED DOUBLE, UNEMPPCT DOUBLE, LINGISO DOUBLE, LINGISOPCT DOUBLE, LESSHS DOUBLE, LESSHSPCT DOUBLE,
+  UNDER5 DOUBLE, UNDER5PCT DOUBLE, OVER64 DOUBLE, OVER64PCT DOUBLE, LIFEEXPPCT DOUBLE, PM25 DOUBLE,
+  OZONE DOUBLE, DSLPM DOUBLE, CANCER DOUBLE, RESP DOUBLE, RSEI_AIR DOUBLE, PTRAF DOUBLE, PRE1960 DOUBLE,
+  PRE1960PCT DOUBLE, PNPL DOUBLE, PRMP DOUBLE, PTSDF DOUBLE, UST DOUBLE, PWDIS DOUBLE, D2_PM25 DOUBLE,
+  D5_PM25 DOUBLE, D2_OZONE DOUBLE, D5_OZONE DOUBLE, D2_DSLPM DOUBLE, D5_DSLPM DOUBLE, D2_CANCER DOUBLE,
+  D5_CANCER DOUBLE, D2_RESP DOUBLE, D5_RESP DOUBLE, D2_RSEI_AIR DOUBLE, D5_RSEI_AIR DOUBLE, D2_PTRAF DOUBLE,
+  D5_PTRAF DOUBLE, D2_LDPNT DOUBLE, D5_LDPNT DOUBLE, D2_PNPL DOUBLE, D5_PNPL DOUBLE, D2_PRMP DOUBLE,
+  D5_PRMP DOUBLE, D2_PTSDF DOUBLE, D5_PTSDF DOUBLE, D2_UST DOUBLE, D5_UST DOUBLE, D2_PWDIS DOUBLE,
+  D5_PWDIS DOUBLE, P_DEMOGIDX_2 DOUBLE, P_DEMOGIDX_5 DOUBLE, P_PEOPCOLORPCT DOUBLE, P_LOWINCPCT DOUBLE,
+  P_UNEMPPCT DOUBLE, P_LINGISOPCT DOUBLE, P_LESSHSPCT DOUBLE, P_UNDER5PCT DOUBLE, P_OVER64PCT DOUBLE,
+  P_LIFEEXPPCT DOUBLE, P_PM25 DOUBLE, P_OZONE DOUBLE, P_DSLPM DOUBLE, P_CANCER DOUBLE, P_RESP DOUBLE,
+  P_RSEI_AIR DOUBLE, P_PTRAF DOUBLE, P_LDPNT DOUBLE, P_PNPL DOUBLE, P_PRMP DOUBLE, P_PTSDF DOUBLE,
+  P_UST DOUBLE, P_PWDIS DOUBLE, P_D2_PM25 DOUBLE, P_D5_PM25 DOUBLE, P_D2_OZONE DOUBLE, P_D5_OZONE DOUBLE,
+  P_D2_DSLPM DOUBLE, P_D5_DSLPM DOUBLE, P_D2_CANCER DOUBLE, P_D5_CANCER DOUBLE, P_D2_RESP DOUBLE,
+  P_D5_RESP DOUBLE, P_D2_RSEI_AIR DOUBLE, P_D5_RSEI_AIR DOUBLE, P_D2_PTRAF DOUBLE, P_D5_PTRAF DOUBLE,
+  P_D2_LDPNT DOUBLE, P_D5_LDPNT DOUBLE, P_D2_PNPL DOUBLE, P_D5_PNPL DOUBLE, P_D2_PRMP DOUBLE, P_D5_PRMP DOUBLE,
+  P_D2_PTSDF DOUBLE, P_D5_PTSDF DOUBLE, P_D2_UST DOUBLE, P_D5_UST DOUBLE, P_D2_PWDIS DOUBLE, P_D5_PWDIS DOUBLE,
+  B_DEMOGIDX_2 DOUBLE, B_DEMOGIDX_5 DOUBLE, B_PEOPCOLORPCT DOUBLE, B_LOWINCPCT DOUBLE, B_UNEMPPCT DOUBLE,
+  B_LINGISOPCT DOUBLE, B_LESSHSPCT DOUBLE, B_UNDER5PCT DOUBLE, B_OVER64PCT DOUBLE, B_LIFEEXPPCT DOUBLE,
+  B_PM25 DOUBLE, B_OZONE DOUBLE, B_DSLPM DOUBLE, B_CANCER DOUBLE, B_RESP DOUBLE, B_RSEI_AIR DOUBLE,
+  B_PTRAF DOUBLE, B_LDPNT DOUBLE, B_PNPL DOUBLE, B_PRMP DOUBLE, B_PTSDF DOUBLE, B_UST DOUBLE, B_PWDIS DOUBLE,
+  B_D2_PM25 DOUBLE, B_D5_PM25 DOUBLE, B_D2_OZONE DOUBLE, B_D5_OZONE DOUBLE, B_D2_DSLPM DOUBLE,
+  B_D5_DSLPM DOUBLE, B_D2_CANCER DOUBLE, B_D5_CANCER DOUBLE, B_D2_RESP DOUBLE, B_D5_RESP DOUBLE,
+  B_D2_RSEI_AIR DOUBLE, B_D5_RSEI_AIR DOUBLE, B_D2_PTRAF DOUBLE, B_D5_PTRAF DOUBLE, B_D2_LDPNT DOUBLE,
+  B_D5_LDPNT DOUBLE, B_D2_PNPL DOUBLE, B_D5_PNPL DOUBLE, B_D2_PRMP DOUBLE, B_D5_PRMP DOUBLE, B_D2_PTSDF DOUBLE,
+  B_D5_PTSDF DOUBLE, B_D2_UST DOUBLE, B_D5_UST DOUBLE, B_D2_PWDIS DOUBLE, B_D5_PWDIS DOUBLE,
+  T_DEMOGIDX_2 VARCHAR, T_DEMOGIDX_5 VARCHAR, T_PEOPCOLORPCT VARCHAR, T_LOWINCPCT VARCHAR, T_UNEMPPCT VARCHAR,
+  T_LINGISOPCT VARCHAR, T_LESSHSPCT VARCHAR, T_UNDER5PCT VARCHAR, T_OVER64PCT VARCHAR, T_LIFEEXPPCT VARCHAR,
+  T_PM25 VARCHAR, T_OZONE VARCHAR, T_DSLPM VARCHAR, T_CANCER VARCHAR, T_RESP VARCHAR, T_RSEI_AIR VARCHAR,
+  T_PTRAF VARCHAR, T_LDPNT VARCHAR, T_PNPL VARCHAR, T_PRMP VARCHAR, T_PTSDF VARCHAR, T_UST VARCHAR,
+  T_PWDIS VARCHAR, T_D2_PM25 VARCHAR, T_D5_PM25 VARCHAR, T_D2_OZONE VARCHAR, T_D5_OZONE VARCHAR,
+  T_D2_DSLPM VARCHAR, T_D5_DSLPM VARCHAR, T_D2_CANCER VARCHAR, T_D5_CANCER VARCHAR, T_D2_RESP VARCHAR,
+  T_D5_RESP VARCHAR, T_D2_RSEI_AIR VARCHAR, T_D5_RSEI_AIR VARCHAR, T_D2_PTRAF VARCHAR, T_D5_PTRAF VARCHAR,
+  T_D2_LDPNT VARCHAR, T_D5_LDPNT VARCHAR, T_D2_PNPL VARCHAR, T_D5_PNPL VARCHAR, T_D2_PRMP VARCHAR,
+  T_D5_PRMP VARCHAR, T_D2_PTSDF VARCHAR, T_D5_PTSDF VARCHAR, T_D2_UST VARCHAR, T_D5_UST VARCHAR,
+  T_D2_PWDIS VARCHAR, T_D5_PWDIS VARCHAR, AREALAND DOUBLE, AREAWATER DOUBLE, NPL_CNT BIGINT, TSDF_CNT BIGINT,
+  EXCEED_COUNT_80 BIGINT, EXCEED_COUNT_80_SUP DOUBLE, Shape_Length DOUBLE, Shape_Area DOUBLE
 )
 ```
 
@@ -367,7 +380,7 @@ Historical MassDEP enforcement actions extracted from annual reports (through 20
 
 ```sql
 CREATE TABLE "MADEP_enforcement" (
-  Year BIGINT, Date TEXT, Text TEXT, "order_consent order" BOOLEAN, "order_unilateral order" BOOLEAN,
+  Year BIGINT, Date VARCHAR, Text VARCHAR, "order_consent order" BOOLEAN, "order_unilateral order" BOOLEAN,
   order_demand BOOLEAN, "order_demand notice" BOOLEAN, order_agreement BOOLEAN,
   "order_notice of noncompliance" BOOLEAN, "order_boil water order" BOOLEAN,
   "order_settlement agreement" BOOLEAN, order_amendment BOOLEAN, "order_penalty assessment notice" BOOLEAN,
@@ -375,7 +388,7 @@ CREATE TABLE "MADEP_enforcement" (
   "order_attorney general" BOOLEAN, order_water BOOLEAN, "order_hazardous waste" BOOLEAN, order_sewer BOOLEAN,
   "order_civil penalty" BOOLEAN, "order_ supplemental environmental project" BOOLEAN, order_gasoline BOOLEAN,
   order_asbestos BOOLEAN, order_wetlands BOOLEAN, order_stormwater BOOLEAN, law_npdes BOOLEAN,
-  "law_chapter 91" BOOLEAN, Fine FLOAT, municipality TEXT
+  "law_chapter 91" BOOLEAN, Fine DOUBLE, municipality VARCHAR
 )
 ```
 
@@ -398,8 +411,8 @@ MassDEP staffing roster from MA Comptroller/VisibleGovernment data (through 2016
 
 ```sql
 CREATE TABLE "MADEP_staff" (
-  CalendarYear BIGINT, EmployeeName TEXT, JobTitle TEXT, Earnings FLOAT, JobType TEXT, JobLevel TEXT,
-  Seniority BIGINT, name_first TEXT, name_middleI TEXT, name_last TEXT
+  CalendarYear BIGINT, EmployeeName VARCHAR, JobTitle VARCHAR, Earnings DOUBLE, JobType VARCHAR,
+  JobLevel VARCHAR, Seniority BIGINT, name_first VARCHAR, name_middleI VARCHAR, name_last VARCHAR
 )
 ```
 
@@ -422,9 +435,10 @@ MassDEP staffing data from MA Comptroller payroll via SODA API (more recent, upd
 
 ```sql
 CREATE TABLE "MADEP_staff_Comptroller" (
-  bargaining_group_title TEXT, contract TEXT, department_division TEXT, department_location_zip_code TEXT,
-  name_first TEXT, name_last TEXT, pay_base_actual FLOAT, pay_buyout_actual FLOAT, pay_overtime_actual FLOAT,
-  pay_total_actual FLOAT, position_title TEXT, position_type TEXT, year BIGINT
+  bargaining_group_title VARCHAR, contract VARCHAR, department_division VARCHAR,
+  department_location_zip_code VARCHAR, name_first VARCHAR, name_last VARCHAR, pay_base_actual DOUBLE,
+  pay_buyout_actual DOUBLE, pay_overtime_actual DOUBLE, pay_total_actual DOUBLE, position_title VARCHAR,
+  position_type VARCHAR, year BIGINT
 )
 ```
 
@@ -451,11 +465,12 @@ EEA Data Portal: Combined Sewer Overflow (CSO) and Sanitary Sewer Overflow (SSO)
 
 ```sql
 CREATE TABLE "MAEEADP_CSO" (
-  incidentId TEXT, incidentNumber TEXT, incidentDate TEXT, incidentTime TEXT, amPm TEXT, reporterClass TEXT,
-  eventType TEXT, permiteeClass TEXT, permiteeName TEXT, permiteeId TEXT, outfallId TEXT, municipality TEXT,
-  reportingType TEXT, location TEXT, latitude FLOAT, longitude FLOAT, waterBody TEXT,
-  waterBodyDescription TEXT, volumnOfEvent FLOAT, rainfallData FLOAT, hours FLOAT, minutes FLOAT, month TEXT,
-  additionalInformation TEXT, submittedDate TEXT, parentIncidentId FLOAT, Year BIGINT, volumeOfEvent FLOAT
+  incidentId VARCHAR, incidentNumber VARCHAR, incidentDate VARCHAR, incidentTime VARCHAR, amPm VARCHAR,
+  reporterClass VARCHAR, eventType VARCHAR, permiteeClass VARCHAR, permiteeName VARCHAR, permiteeId VARCHAR,
+  outfallId VARCHAR, municipality VARCHAR, reportingType VARCHAR, location VARCHAR, latitude DOUBLE,
+  longitude DOUBLE, waterBody VARCHAR, waterBodyDescription VARCHAR, volumnOfEvent DOUBLE, rainfallData DOUBLE,
+  hours DOUBLE, minutes DOUBLE, month VARCHAR, additionalInformation VARCHAR, submittedDate VARCHAR,
+  parentIncidentId DOUBLE, Year BIGINT, volumeOfEvent DOUBLE
 )
 ```
 
@@ -471,6 +486,8 @@ aa1211f5-79ee-4cac-9951-bdf83e2ab388	22000141	2022-07-28 00:00:00	1:00	PM	Public
 - `municipality`: ALL CAPS town name (e.g. BOSTON, CAMBRIDGE). Use UPPER() for filtering.
 - `volumnOfEvent`: Discharge volume in gallons. Source data uses this misspelled name; volumeOfEvent is an alias with identical values — prefer volumeOfEvent in new queries.
 - `volumeOfEvent`: Discharge volume in gallons. Correctly-spelled alias for volumnOfEvent.
+- `permiteeName`: Operator name, ALL CAPS. Spelled permiteeName (ONE "t"; there is no permitteeName column). e.g. CITY OF NEW BEDFORD, MASSACHUSETTS WATER RESOURCES AUTHORITY.
+- `month`: Month number of the incident. Because this column exists, GROUP BY month binds to it, NOT to a SELECT alias named month: give a year-month alias another name (e.g. ym) or GROUP BY 1.
 - `Year`: Calendar year as INTEGER (e.g. 2023).
 - `incidentDate`: Format: YYYY-MM-DD HH:MM:SS datetime string (e.g. "2022-07-02 00:00:00"). NOT a plain date — use substr(incidentDate, 1, 10) to get the YYYY-MM-DD portion for date comparisons.
 - `eventType`: Values include: "CSO – UnTreated", "CSO – Treated", "Partially Treated – Blended", "SSO – System Surcharging Under High Flow Conditions", etc. WARNING: there is NO simple "CSO" value — to filter for CSO events use: eventType LIKE 'CSO%'
@@ -479,10 +496,8 @@ aa1211f5-79ee-4cac-9951-bdf83e2ab388	22000141	2022-07-28 00:00:00	1:00	PM	Public
 - `amPm`: ALL CAPS. PM, AM
 - `reporterClass`: Public Notification Report, Verified Data Report, No Events for the month
 - `permiteeClass`: CSO, Non-CSO
-- `permiteeName`: ALL CAPS. CITY OF NEW BEDFORD, CITY OF FALL RIVER, SPRINGFIELD WATER & SEWER COMMISSION, CITY OF HOLYOKE, LOWELL REGIONAL WASTEWATER UTILITY, CITY OF CHICOPEE, CITY OF HAVERHILL, BOSTON WATER & SEWER COMMISSION, CITY OF FITCHBURG, LYNN WATER & SEWER COMMISSION, MASSACHUSETTS WATER RESOURCES AUTHORITY, TOWN OF MONTAGUE, ... (67 total)
 - `permiteeId`: ALL CAPS. MA0100781, MA0100382, MA0101613, MA0101630, MA0100633, MA0101508, MA0101621, MA0101192, MA0100986, MA0100552, MA0103284, MA0100137, ... (44 total)
 - `reportingType`: Initial-Ceased, Initial-Ongoing, Ongoing, Ceased
-- `month`: Sep, Oct, Nov
 
 ---
 
@@ -491,7 +506,7 @@ EEA Data Portal: Annual drinking water quality monitoring results by water syste
 
 ```sql
 CREATE TABLE "MAEEADP_DrinkingWater" (
-  Year BIGINT, PWSName TEXT, ContaminantGroup TEXT, RaworFinished TEXT, Result BIGINT
+  Year BIGINT, PWSName VARCHAR, ContaminantGroup VARCHAR, RaworFinished VARCHAR, Result BIGINT
 )
 ```
 
@@ -513,8 +528,8 @@ EEA Data Portal: MassDEP enforcement actions against regulated entities, 1996–
 
 ```sql
 CREATE TABLE "MAEEADP_Enforcement" (
-  Id BIGINT, Town TEXT, Program TEXT, EnforcementType TEXT, PenaltyAssessed FLOAT, FacilityId BIGINT,
-  FacilityName TEXT, EnforcementDate TEXT
+  Id BIGINT, Town VARCHAR, Program VARCHAR, EnforcementType VARCHAR, PenaltyAssessed DOUBLE, FacilityId BIGINT,
+  FacilityName VARCHAR, EnforcementDate VARCHAR
 )
 ```
 
@@ -540,8 +555,8 @@ EEA Data Portal: Regulated facilities tracked by MassDEP/EEA. Key fields: Id (jo
 
 ```sql
 CREATE TABLE "MAEEADP_Facility" (
-  Id BIGINT, StreetName TEXT, Town TEXT, FacilityType TEXT, FacilityName TEXT, Program TEXT,
-  ProgramSpecificId TEXT, Active BOOLEAN
+  Id BIGINT, StreetName VARCHAR, Town VARCHAR, FacilityType VARCHAR, FacilityName VARCHAR, Program VARCHAR,
+  ProgramSpecificId VARCHAR, Active BOOLEAN
 )
 ```
 
@@ -566,8 +581,8 @@ EEA Data Portal: MassDEP inspection records for regulated facilities. Key fields
 
 ```sql
 CREATE TABLE "MAEEADP_Inspection" (
-  Id BIGINT, Town TEXT, Program TEXT, FacilityId BIGINT, FacilityName TEXT, InspectionType TEXT,
-  InspectionDate TEXT
+  Id BIGINT, Town VARCHAR, Program VARCHAR, FacilityId BIGINT, FacilityName VARCHAR, InspectionType VARCHAR,
+  InspectionDate VARCHAR
 )
 ```
 
@@ -592,8 +607,9 @@ EEA Data Portal: Environmental permits issued by MassDEP. Key fields: Town, Perm
 
 ```sql
 CREATE TABLE "MAEEADP_Permit" (
-  Id TEXT, FacilityName TEXT, PermitNumber TEXT, PermitType TEXT, Subtype TEXT, Program TEXT, StreetName TEXT,
-  Town TEXT, Status TEXT, FacilityId FLOAT, FinalDecisionDate TEXT, DateApplied TEXT
+  Id VARCHAR, FacilityName VARCHAR, PermitNumber VARCHAR, PermitType VARCHAR, Subtype VARCHAR, Program VARCHAR,
+  StreetName VARCHAR, Town VARCHAR, Status VARCHAR, FacilityId DOUBLE, FinalDecisionDate VARCHAR,
+  DateApplied VARCHAR
 )
 ```
 
@@ -618,7 +634,7 @@ Topic cluster labels for MA lobbying bill clusters derived from k-means on Gemin
 
 ```sql
 CREATE TABLE "MA_Bill_Cluster_Labels" (
-  cluster_id BIGINT, label TEXT, n_bills BIGINT, n_env_bills BIGINT
+  cluster_id BIGINT, label VARCHAR, n_bills BIGINT, n_env_bills BIGINT
 )
 ```
 
@@ -642,8 +658,8 @@ MA Legislature OpenAPI: one row per bill. Key fields: bill_id (full prefixed ID,
 
 ```sql
 CREATE TABLE "MA_Legislature_Bills" (
-  bill_id TEXT, bill_number BIGINT, bill_prefix TEXT, general_court BIGINT, title TEXT, sponsor_name TEXT,
-  status TEXT, passed BIGINT
+  bill_id VARCHAR, bill_number BIGINT, bill_prefix VARCHAR, general_court BIGINT, title VARCHAR,
+  sponsor_name VARCHAR, status VARCHAR, passed BIGINT
 )
 ```
 
@@ -668,9 +684,9 @@ MA SoS lobbying disclosures: fact table linking employers to bills they lobbied.
 
 ```sql
 CREATE TABLE "MA_Lobbying_Bills" (
-  entity_name TEXT, year BIGINT, period_end TEXT, client_name TEXT, chamber TEXT, bill_number BIGINT,
-  bill_title TEXT, position TEXT, amount FLOAT, general_court BIGINT, entity_name_norm TEXT,
-  client_name_norm TEXT, bill_prefix TEXT, bill_id TEXT
+  entity_name VARCHAR, year BIGINT, period_end VARCHAR, client_name VARCHAR, chamber VARCHAR,
+  bill_number BIGINT, bill_title VARCHAR, position VARCHAR, amount DOUBLE, general_court BIGINT,
+  entity_name_norm VARCHAR, client_name_norm VARCHAR, bill_prefix VARCHAR, bill_id VARCHAR
 )
 ```
 
@@ -708,7 +724,7 @@ Robert Alan Baker	2011	2011-06-30	Smaller Business Association of New Eng…	Hou
     WHERE s.is_environmental = 1
     GROUP BY l.entity_name, l.client_name, l.year
   )
-  SELECT e.year, SUM(e.compensation * CAST(ec.n_env AS FLOAT) / bc.n_all) AS env_spend
+  SELECT e.year, SUM(e.compensation * CAST(ec.n_env AS DOUBLE) / bc.n_all) AS env_spend
   FROM MA_Lobbying_Employers e
   JOIN bill_counts bc ON e.entity_name = bc.entity_name AND e.client_name = bc.client_name AND e.year = bc.year
   JOIN env_counts ec ON e.entity_name = ec.entity_name AND e.client_name = ec.client_name AND e.year = ec.year
@@ -754,7 +770,7 @@ Robert Alan Baker	2011	2011-06-30	Smaller Business Association of New Eng…	Hou
     CASE WHEN client_count >= 10 THEN 'Heavily lobbied (10+ clients)'
          WHEN client_count >= 3  THEN 'Moderately lobbied (3–9 clients)'
          ELSE 'Lightly lobbied (1–2 clients)' END AS lobby_tier,
-    AVG(CAST(b.passed AS FLOAT)) AS pass_rate,
+    AVG(CAST(b.passed AS DOUBLE)) AS pass_rate,
     COUNT(*) AS n_bills
   FROM (
     SELECT l.bill_id, l.general_court, COUNT(DISTINCT l.client_name) AS client_count
@@ -772,9 +788,9 @@ Environmental relevance scores for MA lobbying bills, derived from Gemini embedd
 
 ```sql
 CREATE TABLE "MA_Lobbying_Bills_Scored" (
-  bill_number BIGINT, general_court BIGINT, bill_title TEXT, bill_id TEXT, env_relevance_score FLOAT,
-  is_environmental BIGINT, cluster_id BIGINT, summary TEXT, categories TEXT, tags TEXT, is_env_llm BOOLEAN,
-  is_environmental_embedding BIGINT
+  bill_number BIGINT, general_court BIGINT, bill_title VARCHAR, bill_id VARCHAR, env_relevance_score DOUBLE,
+  is_environmental BIGINT, cluster_id BIGINT, summary VARCHAR, categories VARCHAR, tags VARCHAR,
+  is_env_llm BOOLEAN, is_environmental_embedding BIGINT
 )
 ```
 
@@ -800,8 +816,8 @@ Political campaign contributions made by lobbyists, disclosed in their lobbying 
 
 ```sql
 CREATE TABLE "MA_Lobbying_CampaignContributions" (
-  entity_name TEXT, year BIGINT, date TEXT, lobbyist_name TEXT, recipient_name TEXT, office_sought TEXT,
-  amount FLOAT, entity_name_norm TEXT
+  entity_name VARCHAR, year BIGINT, date VARCHAR, lobbyist_name VARCHAR, recipient_name VARCHAR,
+  office_sought VARCHAR, amount DOUBLE, entity_name_norm VARCHAR
 )
 ```
 
@@ -819,8 +835,8 @@ Per-client annual summary from the registrant summary page: the annual amount a 
 
 ```sql
 CREATE TABLE "MA_Lobbying_ClientPurposes" (
-  entity_name TEXT, year BIGINT, client_name TEXT, amount FLOAT, purpose TEXT, entity_name_norm TEXT,
-  client_name_norm TEXT
+  entity_name VARCHAR, year BIGINT, client_name VARCHAR, amount DOUBLE, purpose VARCHAR,
+  entity_name_norm VARCHAR, client_name_norm VARCHAR
 )
 ```
 
@@ -838,8 +854,8 @@ MA Secretary of State lobbying disclosures: one row per (lobbying firm, client/e
 
 ```sql
 CREATE TABLE "MA_Lobbying_Employers" (
-  entity_name TEXT, client_name TEXT, year BIGINT, period_end TEXT, compensation FLOAT, reg_type TEXT,
-  entity_name_norm TEXT, client_name_norm TEXT
+  entity_name VARCHAR, client_name VARCHAR, year BIGINT, period_end VARCHAR, compensation DOUBLE,
+  reg_type VARCHAR, entity_name_norm VARCHAR, client_name_norm VARCHAR
 )
 ```
 
@@ -874,7 +890,7 @@ Brown Rudnick Berlack Israels LLP	_total_salary_	2005	2005-12-31	62500.0	Lobbyis
     SELECT year, SUM(compensation) AS lobbying_spend FROM MA_Lobbying_Employers
     WHERE client_name != 'Total salaries received' GROUP BY year
   ), enforcement AS (
-    SELECT strftime('%Y', EnforcementDate) AS year, COUNT(*) AS n_actions FROM MAEEADP_Enforcement GROUP BY 1
+    SELECT CAST(substr(EnforcementDate, 1, 4) AS INTEGER) AS year, COUNT(*) AS n_actions FROM MAEEADP_Enforcement GROUP BY 1
   )
   SELECT s.year, s.lobbying_spend, e.n_actions FROM spend s LEFT JOIN enforcement e ON s.year = e.year ORDER BY s.year
 
@@ -885,8 +901,8 @@ Itemized lobbying expenses reported by entities. One row per expense: expense_ty
 
 ```sql
 CREATE TABLE "MA_Lobbying_Expenses" (
-  entity_name TEXT, year BIGINT, expense_type TEXT, date TEXT, payee TEXT, description TEXT, amount FLOAT,
-  entity_name_norm TEXT
+  entity_name VARCHAR, year BIGINT, expense_type VARCHAR, date VARCHAR, payee VARCHAR, description VARCHAR,
+  amount DOUBLE, entity_name_norm VARCHAR
 )
 ```
 
@@ -907,7 +923,7 @@ Maps individual lobbyists to the entity (firm) that employs them, per year, with
 
 ```sql
 CREATE TABLE "MA_Lobbying_Lobbyists" (
-  year BIGINT, lobbyist_name TEXT, entity_name TEXT, salary FLOAT, entity_name_norm TEXT
+  year BIGINT, lobbyist_name VARCHAR, entity_name VARCHAR, salary DOUBLE, entity_name_norm VARCHAR
 )
 ```
 
@@ -925,7 +941,7 @@ Daily precipitation averages across Massachusetts weather stations (NOAA ACIS). 
 
 ```sql
 CREATE TABLE "MA_precipitation_daily" (
-  date TEXT, precip_in_avg FLOAT, n_stations BIGINT
+  date VARCHAR, precip_in_avg DOUBLE, n_stations BIGINT
 )
 ```
 
@@ -943,16 +959,16 @@ AI-extracted structured data from Massachusetts MS4 (Municipal Separate Storm Se
 
 ```sql
 CREATE TABLE "MS4_AnnualReports" (
-  source_url TEXT, gcs_url TEXT, municipality TEXT, permit_number TEXT, report_year FLOAT, permit_year FLOAT,
-  report_period_start TEXT, report_period_end TEXT, source_page_refs TEXT, mcm1_activities_count FLOAT,
-  mcm1_notes TEXT, mcm2_activities_count FLOAT, mcm3_outfalls_total FLOAT, mcm3_outfalls_screened FLOAT,
-  mcm3_outfalls_not_accessed FLOAT, mcm3_illicit_found FLOAT, mcm3_illicit_eliminated FLOAT,
-  mcm3_count_type TEXT, mcm3_sampling_conducted BOOLEAN, mcm4_sites_inspected FLOAT,
-  mcm4_violations_found FLOAT, mcm5_sites_inspected FLOAT, mcm5_bmps_inspected FLOAT,
-  mcm6_facilities_inspected FLOAT, mcm6_notes TEXT, system_mapping_pct_complete FLOAT,
-  tmdl_municipality_specific BOOLEAN, compliance_issues TEXT, extraction_confidence TEXT,
-  extraction_notes TEXT, pdf_pages FLOAT, estimated_cost_usd FLOAT, permit_year_imputed BOOLEAN,
-  municipality_normalized TEXT, system_mapping_pct_display FLOAT
+  source_url VARCHAR, gcs_url VARCHAR, municipality VARCHAR, permit_number VARCHAR, report_year DOUBLE,
+  permit_year DOUBLE, report_period_start VARCHAR, report_period_end VARCHAR, source_page_refs VARCHAR,
+  mcm1_activities_count DOUBLE, mcm1_notes VARCHAR, mcm2_activities_count DOUBLE, mcm3_outfalls_total DOUBLE,
+  mcm3_outfalls_screened DOUBLE, mcm3_outfalls_not_accessed DOUBLE, mcm3_illicit_found DOUBLE,
+  mcm3_illicit_eliminated DOUBLE, mcm3_count_type VARCHAR, mcm3_sampling_conducted BOOLEAN,
+  mcm4_sites_inspected DOUBLE, mcm4_violations_found DOUBLE, mcm5_sites_inspected DOUBLE,
+  mcm5_bmps_inspected DOUBLE, mcm6_facilities_inspected DOUBLE, mcm6_notes VARCHAR,
+  system_mapping_pct_complete DOUBLE, tmdl_municipality_specific BOOLEAN, compliance_issues VARCHAR,
+  extraction_confidence VARCHAR, extraction_notes VARCHAR, pdf_pages DOUBLE, estimated_cost_usd DOUBLE,
+  permit_year_imputed BOOLEAN, municipality_normalized VARCHAR, system_mapping_pct_display DOUBLE
 )
 ```
 
@@ -985,9 +1001,10 @@ Exploded TMDL (Total Maximum Daily Load) waterbody entries from MS4 annual repor
 
 ```sql
 CREATE TABLE "MS4_TMDL" (
-  source_url TEXT, municipality TEXT, municipality_normalized TEXT, report_year FLOAT, waterbody TEXT,
-  pollutant TEXT, reduction_achieved_lbs_per_year FLOAT, wasteload_allocation_lbs_per_year FLOAT,
-  reduction_achieved_pct FLOAT, wasteload_allocation_pct FLOAT, source_page FLOAT
+  source_url VARCHAR, municipality VARCHAR, municipality_normalized VARCHAR, report_year DOUBLE,
+  waterbody VARCHAR, pollutant VARCHAR, reduction_achieved_lbs_per_year DOUBLE,
+  wasteload_allocation_lbs_per_year DOUBLE, reduction_achieved_pct DOUBLE, wasteload_allocation_pct DOUBLE,
+  source_page DOUBLE
 )
 ```
 
@@ -1011,18 +1028,20 @@ MA environmental budget line items, inflation-adjusted. Wide-format pivot: each 
 
 ```sql
 CREATE TABLE "MassBudget_infadjusted" (
-  LineItem TEXT, LineItemName TEXT, FY01 TEXT, FY02 TEXT, FY03 TEXT, FY04 TEXT, FY05 TEXT, FY06 TEXT,
-  FY07 TEXT, FY08 TEXT, FY09 TEXT, FY10 TEXT, FY11 TEXT, FY12 TEXT, FY13 TEXT, FY14 TEXT, FY15 TEXT, FY16 TEXT,
-  FY17 TEXT, FY18 TEXT, FY19 TEXT, FY20 TEXT, FY21 TEXT, FY22_GAA TEXT, FY22 TEXT, FY23_Gov TEXT,
-  FY23_HWM TEXT, FY23_Hou TEXT, FY23_SWM TEXT, FY23_Leg TEXT, FY23_GAA TEXT, FY23_Current TEXT, FY24_Gov TEXT,
-  FY24_HWM TEXT, FY24_Hou TEXT, FY24_SWM TEXT, FY24_Sen TEXT, FY01_float FLOAT, FY02_float FLOAT,
-  FY03_float FLOAT, FY04_float FLOAT, FY05_float FLOAT, FY06_float FLOAT, FY07_float FLOAT, FY08_float FLOAT,
-  FY09_float FLOAT, FY10_float FLOAT, FY11_float FLOAT, FY12_float FLOAT, FY13_float FLOAT, FY14_float FLOAT,
-  FY15_float FLOAT, FY16_float FLOAT, FY17_float FLOAT, FY18_float FLOAT, FY19_float FLOAT, FY20_float FLOAT,
-  FY21_float FLOAT, FY22_GAA_float FLOAT, FY22_float FLOAT, FY23_Gov_float FLOAT, FY23_HWM_float FLOAT,
-  FY23_Hou_float FLOAT, FY23_SWM_float FLOAT, FY23_Leg_float FLOAT, FY23_GAA_float FLOAT,
-  FY23_Current_float FLOAT, FY24_Gov_float FLOAT, FY24_HWM_float FLOAT, FY24_Hou_float FLOAT,
-  FY24_SWM_float FLOAT, FY24_Sen_float FLOAT
+  LineItem VARCHAR, LineItemName VARCHAR, FY01 VARCHAR, FY02 VARCHAR, FY03 VARCHAR, FY04 VARCHAR, FY05 VARCHAR,
+  FY06 VARCHAR, FY07 VARCHAR, FY08 VARCHAR, FY09 VARCHAR, FY10 VARCHAR, FY11 VARCHAR, FY12 VARCHAR,
+  FY13 VARCHAR, FY14 VARCHAR, FY15 VARCHAR, FY16 VARCHAR, FY17 VARCHAR, FY18 VARCHAR, FY19 VARCHAR,
+  FY20 VARCHAR, FY21 VARCHAR, FY22_GAA VARCHAR, FY22 VARCHAR, FY23_Gov VARCHAR, FY23_HWM VARCHAR,
+  FY23_Hou VARCHAR, FY23_SWM VARCHAR, FY23_Leg VARCHAR, FY23_GAA VARCHAR, FY23_Current VARCHAR,
+  FY24_Gov VARCHAR, FY24_HWM VARCHAR, FY24_Hou VARCHAR, FY24_SWM VARCHAR, FY24_Sen VARCHAR, FY01_float DOUBLE,
+  FY02_float DOUBLE, FY03_float DOUBLE, FY04_float DOUBLE, FY05_float DOUBLE, FY06_float DOUBLE,
+  FY07_float DOUBLE, FY08_float DOUBLE, FY09_float DOUBLE, FY10_float DOUBLE, FY11_float DOUBLE,
+  FY12_float DOUBLE, FY13_float DOUBLE, FY14_float DOUBLE, FY15_float DOUBLE, FY16_float DOUBLE,
+  FY17_float DOUBLE, FY18_float DOUBLE, FY19_float DOUBLE, FY20_float DOUBLE, FY21_float DOUBLE,
+  FY22_GAA_float DOUBLE, FY22_float DOUBLE, FY23_Gov_float DOUBLE, FY23_HWM_float DOUBLE,
+  FY23_Hou_float DOUBLE, FY23_SWM_float DOUBLE, FY23_Leg_float DOUBLE, FY23_GAA_float DOUBLE,
+  FY23_Current_float DOUBLE, FY24_Gov_float DOUBLE, FY24_HWM_float DOUBLE, FY24_Hou_float DOUBLE,
+  FY24_SWM_float DOUBLE, FY24_Sen_float DOUBLE
 )
 ```
 
@@ -1035,18 +1054,20 @@ MA environmental budget line items, nominal dollars (not inflation-adjusted). Wi
 
 ```sql
 CREATE TABLE "MassBudget_noinfadjusted" (
-  LineItem TEXT, LineItemName TEXT, FY01 TEXT, FY02 TEXT, FY03 TEXT, FY04 TEXT, FY05 TEXT, FY06 TEXT,
-  FY07 TEXT, FY08 TEXT, FY09 TEXT, FY10 TEXT, FY11 TEXT, FY12 TEXT, FY13 TEXT, FY14 TEXT, FY15 TEXT, FY16 TEXT,
-  FY17 TEXT, FY18 TEXT, FY19 TEXT, FY20 TEXT, FY21 TEXT, FY22_GAA TEXT, FY22 TEXT, FY23_Gov TEXT,
-  FY23_HWM TEXT, FY23_Hou TEXT, FY23_SWM TEXT, FY23_Leg TEXT, FY23_GAA TEXT, FY23_Current TEXT, FY24_Gov TEXT,
-  FY24_HWM TEXT, FY24_Hou TEXT, FY24_SWM TEXT, FY24_Sen TEXT, FY01_float FLOAT, FY02_float FLOAT,
-  FY03_float FLOAT, FY04_float FLOAT, FY05_float FLOAT, FY06_float FLOAT, FY07_float FLOAT, FY08_float FLOAT,
-  FY09_float FLOAT, FY10_float FLOAT, FY11_float FLOAT, FY12_float FLOAT, FY13_float FLOAT, FY14_float FLOAT,
-  FY15_float FLOAT, FY16_float FLOAT, FY17_float FLOAT, FY18_float FLOAT, FY19_float FLOAT, FY20_float FLOAT,
-  FY21_float FLOAT, FY22_GAA_float FLOAT, FY22_float FLOAT, FY23_Gov_float FLOAT, FY23_HWM_float FLOAT,
-  FY23_Hou_float FLOAT, FY23_SWM_float FLOAT, FY23_Leg_float FLOAT, FY23_GAA_float FLOAT,
-  FY23_Current_float FLOAT, FY24_Gov_float FLOAT, FY24_HWM_float FLOAT, FY24_Hou_float FLOAT,
-  FY24_SWM_float FLOAT, FY24_Sen_float FLOAT
+  LineItem VARCHAR, LineItemName VARCHAR, FY01 VARCHAR, FY02 VARCHAR, FY03 VARCHAR, FY04 VARCHAR, FY05 VARCHAR,
+  FY06 VARCHAR, FY07 VARCHAR, FY08 VARCHAR, FY09 VARCHAR, FY10 VARCHAR, FY11 VARCHAR, FY12 VARCHAR,
+  FY13 VARCHAR, FY14 VARCHAR, FY15 VARCHAR, FY16 VARCHAR, FY17 VARCHAR, FY18 VARCHAR, FY19 VARCHAR,
+  FY20 VARCHAR, FY21 VARCHAR, FY22_GAA VARCHAR, FY22 VARCHAR, FY23_Gov VARCHAR, FY23_HWM VARCHAR,
+  FY23_Hou VARCHAR, FY23_SWM VARCHAR, FY23_Leg VARCHAR, FY23_GAA VARCHAR, FY23_Current VARCHAR,
+  FY24_Gov VARCHAR, FY24_HWM VARCHAR, FY24_Hou VARCHAR, FY24_SWM VARCHAR, FY24_Sen VARCHAR, FY01_float DOUBLE,
+  FY02_float DOUBLE, FY03_float DOUBLE, FY04_float DOUBLE, FY05_float DOUBLE, FY06_float DOUBLE,
+  FY07_float DOUBLE, FY08_float DOUBLE, FY09_float DOUBLE, FY10_float DOUBLE, FY11_float DOUBLE,
+  FY12_float DOUBLE, FY13_float DOUBLE, FY14_float DOUBLE, FY15_float DOUBLE, FY16_float DOUBLE,
+  FY17_float DOUBLE, FY18_float DOUBLE, FY19_float DOUBLE, FY20_float DOUBLE, FY21_float DOUBLE,
+  FY22_GAA_float DOUBLE, FY22_float DOUBLE, FY23_Gov_float DOUBLE, FY23_HWM_float DOUBLE,
+  FY23_Hou_float DOUBLE, FY23_SWM_float DOUBLE, FY23_Leg_float DOUBLE, FY23_GAA_float DOUBLE,
+  FY23_Current_float DOUBLE, FY24_Gov_float DOUBLE, FY24_HWM_float DOUBLE, FY24_Hou_float DOUBLE,
+  FY24_SWM_float DOUBLE, FY24_Sen_float DOUBLE
 )
 ```
 
@@ -1059,10 +1080,10 @@ Annual MA environmental agency budget totals (FY2001–present). PREFERRED table
 
 ```sql
 CREATE TABLE "MassBudget_summary" (
-  Year BIGINT, DEPAdministration_noinf FLOAT, DCRAdministration_noinf FLOAT, EEAAdministration_noinf FLOAT,
-  FishGameAdministration_noinf FLOAT, DEPAdministration_inf FLOAT, DCRAdministration_inf FLOAT,
-  EEAAdministration_inf FLOAT, FishGameAdministration_inf FLOAT, TotalBudget_noinf FLOAT,
-  TotalBudget_inf FLOAT, FiscalYear TEXT, GovernorsBudget BIGINT
+  Year BIGINT, DEPAdministration_noinf DOUBLE, DCRAdministration_noinf DOUBLE, EEAAdministration_noinf DOUBLE,
+  FishGameAdministration_noinf DOUBLE, DEPAdministration_inf DOUBLE, DCRAdministration_inf DOUBLE,
+  EEAAdministration_inf DOUBLE, FishGameAdministration_inf DOUBLE, TotalBudget_noinf DOUBLE,
+  TotalBudget_inf DOUBLE, FiscalYear VARCHAR, GovernorsBudget BIGINT
 )
 ```
 
@@ -1086,8 +1107,8 @@ New England Center for Investigative Reporting: CSO outfall locations and 2011 d
 
 ```sql
 CREATE TABLE "NECIR_CSO_2011" (
-  Latitude FLOAT, Longitude FLOAT, Nearest_Pipe_Address TEXT, Municipality TEXT, DischargesBody TEXT,
-  "2011_Discharges_MGal" TEXT, "2011_Discharge_N" TEXT, Notes TEXT
+  Latitude DOUBLE, Longitude DOUBLE, Nearest_Pipe_Address VARCHAR, Municipality VARCHAR,
+  DischargesBody VARCHAR, "2011_Discharges_MGal" VARCHAR, "2011_Discharge_N" VARCHAR, Notes VARCHAR
 )
 ```
 
@@ -1110,7 +1131,7 @@ Social Security Administration Average Wage Index by year (used to adjust staffi
 
 ```sql
 CREATE TABLE "SSAWages" (
-  Year BIGINT, AWI FLOAT, Increase TEXT, "Prior year average amount" TEXT, "Average amount" FLOAT,
+  Year BIGINT, AWI DOUBLE, Increase VARCHAR, "Prior year average amount" VARCHAR, "Average amount" DOUBLE,
   "Number of workers" BIGINT, "Aggregate wages" BIGINT
 )
 ```

@@ -4,15 +4,13 @@
 
 // ─── State ───────────────────────────────────────────────────────────────────
 const STATE = {
-  worker: null,
+  db: null,               // AMENDDuckDB engine (amend_duckdb.js)
   dbReady: false,
-  schema: null,           // fallback: CREATE TABLE strings from sqlite_master
+  schema: null,           // fallback: CREATE TABLE strings built from the Parquet manifest
   semanticContext: null,  // preferred: rich context from db_semantic_context.txt
   extendedContext: null,
-  workerBusy: false,
+  busy: false,            // a query is running
   artifactCounter: 0,
-  pendingWorkerResolve: null,
-  pendingWorkerReject: null,
   conversationHistory: [],   // [{role, content}] for multi-turn context
   parsedContext: null,       // parseSemanticContext(semanticContext), built lazily
   lastSelectedTables: [],    // tables used by the previous turn (for follow-ups)
@@ -21,11 +19,9 @@ const STATE = {
 const ARTIFACT_STORE = {}; // { [id]: { question, sql, queryResults, chartSpec, answerText } }
 
 // ─── Constants ────────────────────────────────────────────────────────────────
-const DB_URL = 'https://storage.googleapis.com/openamend-data/amend.db.gz';
-const SCHEMA_QUERY = "SELECT name, sql FROM sqlite_master WHERE type='table' ORDER BY name";
 const MAX_PREVIEW_ROWS = 20;
-const WRITE_BLOCK_RE = /\b(INSERT|UPDATE|DELETE|DROP|CREATE|ALTER|TRUNCATE)\b/i;
-// Max automatic SQL repair attempts: on a SQLite error we feed the failing SQL +
+const WRITE_BLOCK_RE = /\b(INSERT|UPDATE|DELETE|DROP|CREATE|ALTER|TRUNCATE|ATTACH|DETACH|COPY|INSTALL|EXPORT|IMPORT)\b/i;
+// Max automatic SQL repair attempts: on a SQL error we feed the failing SQL +
 // error back to the model to correct, up to this many times, before giving up.
 const MAX_SQL_RETRIES = 3;
 // Table selection: rather than sending the full ~125 KB semantic context (~35k
@@ -37,7 +33,7 @@ const MAX_SELECTED_TABLES = 6;
 // Build marker — bump when changing this file so a loaded page can be identified
 // (logged to console and shown next to the DB-status line). Lets you confirm the
 // browser is running the current JS rather than a cached/older build.
-const AI_BUILD = 'explorer-links · 2026-12-18';
+const AI_BUILD = 'duckdb · 2026-12-18';
 
 // Normalize model-generated SQL before execution. Currently quotes the reserved
 // word "index" (a pandas artifact column) when it appears outside string
@@ -100,208 +96,51 @@ const GEO_CONFIG = {
 };
 const GEO_CACHE = {};
 
-// ─── Worker Management ────────────────────────────────────────────────────────
-
-function initWorker() {
-  // Worker path relative to page root — ai_analysis.html is at docs/
-  STATE.worker = new Worker('assets/worker.sql.js');
-  // The bundled worker.sql.js *throws* on a SQL error instead of posting a
-  // reply, so errors arrive here. Settle the pending call and clear the busy
-  // flag (otherwise every later query fails with "Worker is busy"). For 'exec'
-  // the error resolves as {error} so the SQL auto-repair loop can act on it.
-  STATE.worker.onerror = function(e) {
-    if (e && e.preventDefault) e.preventDefault();
-    var msg = String((e && e.message) || 'Unknown worker error').replace(/^Uncaught (Error: )?/, '');
-    var resolve = STATE.pendingWorkerResolve;
-    var reject = STATE.pendingWorkerReject;
-    var action = STATE.pendingWorkerAction;
-    STATE.pendingWorkerResolve = null;
-    STATE.pendingWorkerReject = null;
-    STATE.pendingWorkerAction = null;
-    STATE.workerBusy = false;
-    if (action === 'exec' && resolve) {
-      resolve({ error: msg });
-    } else if (reject) {
-      reject(new Error(msg));
-    } else {
-      showChatError('Worker error: ' + msg);
-    }
-  };
-  STATE.worker.onmessage = function(event) {
-    if (STATE.pendingWorkerResolve) {
-      var resolve = STATE.pendingWorkerResolve;
-      STATE.pendingWorkerResolve = null;
-      STATE.pendingWorkerReject = null;
-      STATE.pendingWorkerAction = null;
-      STATE.workerBusy = false;
-      resolve(event.data);
-    }
-  };
-}
-
-function workerExec(message, transferables) {
-  return new Promise(function(resolve, reject) {
-    if (STATE.workerBusy) {
-      reject(new Error('Worker is busy'));
-      return;
-    }
-    STATE.workerBusy = true;
-    STATE.pendingWorkerAction = message && message.action;
-    STATE.pendingWorkerResolve = resolve;
-    STATE.pendingWorkerReject = reject;
-    if (transferables) {
-      STATE.worker.postMessage(message, transferables);
-    } else {
-      STATE.worker.postMessage(message);
-    }
-  });
-}
-
-// ─── IndexedDB Cache ──────────────────────────────────────────────────────────
-
-const IDB_NAME = 'amend-ai';
-const IDB_STORE = 'db-cache';
-const IDB_KEY = 'amend.db';
-
-function idbOpen() {
-  return new Promise(function(resolve, reject) {
-    var req = indexedDB.open(IDB_NAME, 1);
-    req.onupgradeneeded = function(e) {
-      e.target.result.createObjectStore(IDB_STORE);
-    };
-    req.onsuccess = function(e) { resolve(e.target.result); };
-    req.onerror = function(e) { reject(e.target.error); };
-  });
-}
-
-function idbGet(idb) {
-  return new Promise(function(resolve, reject) {
-    var tx = idb.transaction(IDB_STORE, 'readonly');
-    var req = tx.objectStore(IDB_STORE).get(IDB_KEY);
-    req.onsuccess = function(e) { resolve(e.target.result || null); };
-    req.onerror = function(e) { reject(e.target.error); };
-  });
-}
-
-function idbPut(idb, buffer) {
-  return new Promise(function(resolve, reject) {
-    var tx = idb.transaction(IDB_STORE, 'readwrite');
-    var req = tx.objectStore(IDB_STORE).put(buffer, IDB_KEY);
-    req.onsuccess = function() { resolve(); };
-    req.onerror = function(e) { reject(e.target.error); };
-  });
-}
-
-// ─── Database Loading ─────────────────────────────────────────────────────────
+// ─── Query engine ─────────────────────────────────────────────────────────────
+// Queries run in DuckDB-WASM over the weekly Parquet build, through the engine
+// shared with the Data Explorer (amend_duckdb.js, loaded before this file).
+// Each table is downloaded the first time a query names it.
 
 function initDatabase() {
-  // Called at page load. Try to restore from IndexedDB cache first.
   var statusText = document.getElementById('ai-db-status-text');
-  idbOpen()
-    .then(function(idb) {
-      return idbGet(idb).then(function(cached) {
-        if (cached) {
-          statusText.textContent = 'Loading database from cache…';
-          return openAndReady(cached, true);
-        } else {
-          // No cache — show the Load button
-          statusText.textContent = 'Database not loaded.';
-          document.getElementById('ai-load-db').style.display = '';
-        }
-      });
-    })
-    .catch(function() {
-      // IndexedDB unavailable (e.g. private browsing on some browsers) — show Load button
-      statusText.textContent = 'Database not loaded.';
-      document.getElementById('ai-load-db').style.display = '';
-    });
-}
-
-function loadDatabase(forceRefresh) {
-  // Download from network, save to cache, then open.
-  var progressWrap = document.getElementById('ai-db-progress-wrap');
-  var progressEl = document.getElementById('ai-db-progress');
-  var progressLabel = document.getElementById('ai-db-progress-label');
-  var statusText = document.getElementById('ai-db-status-text');
-  var loadBtn = document.getElementById('ai-load-db');
-  var refreshBtn = document.getElementById('ai-refresh-db');
-
-  loadBtn.style.display = 'none';
-  refreshBtn.style.display = 'none';
-  progressWrap.style.display = 'block';
-  statusText.textContent = 'Downloading database…';
-
-  var xhr = new XMLHttpRequest();
-  xhr.open('GET', DB_URL, true);
-  xhr.responseType = 'arraybuffer';
-
-  xhr.onprogress = function(e) {
-    if (e.lengthComputable) {
-      var pct = Math.round((e.loaded / e.total) * 100);
-      progressEl.value = pct;
-      progressLabel.textContent = pct + '%';
-    }
-  };
-
-  xhr.onerror = function() {
-    setDBError('Download failed. Check network connection.');
-    if (forceRefresh) document.getElementById('ai-refresh-db').style.display = '';
-    else document.getElementById('ai-load-db').style.display = '';
-  };
-
-  xhr.onload = function() {
-    if (this.status !== 200) {
-      setDBError('Download failed: HTTP ' + this.status + '. Check that the database is accessible.');
-      if (forceRefresh) document.getElementById('ai-refresh-db').style.display = '';
-      else document.getElementById('ai-load-db').style.display = '';
-      return;
-    }
-    var buffer = this.response;
-    statusText.textContent = 'Saving to local cache…';
-    idbOpen()
-      .then(function(idb) { return idbPut(idb, buffer); })
-      .catch(function(e) { console.warn('IndexedDB cache write failed:', e); })
-      .then(function() { return openAndReady(buffer, false); });
-  };
-
-  xhr.send();
-}
-
-function openAndReady(buffer, fromCache) {
-  var statusText = document.getElementById('ai-db-status-text');
-  statusText.textContent = fromCache ? 'Restoring database from cache…' : 'Opening database…';
-  return openDBInWorker(buffer)
-    .then(function() { return loadSchema(); })
-    .then(function(schema) {
-      STATE.schema = schema;
+  window.AMENDDuckDB.open({
+    onStatus: function(text) { statusText.textContent = text; },
+    // A table's first download happens mid-question: show it in the chat status line.
+    onActivity: function(text) { if (text) updateLastStatus('⏳ ' + text); },
+  })
+    .then(function(db) {
+      STATE.db = db;
+      STATE.schema = schemaFromManifest(db.tables);
       STATE.dbReady = true;
-      var useExt = loadSettings().useExtendedContext;
-      if (useExt) return loadExtendedContext();
+      if (loadSettings().useExtendedContext) return loadExtendedContext();
     })
-    .then(function() { onDBReady(fromCache); })
-    .catch(function(err) { setDBError('Error: ' + err.message); });
+    .then(function() { if (STATE.dbReady) onDBReady(); })
+    .catch(function(err) { setDBError('The query engine could not start: ' + (err && err.message || err)); });
 }
 
-function openDBInWorker(arrayBuffer) {
-  // Clone buffer twice to safely attempt transfer + fallback
-  var copy1 = arrayBuffer.slice(0);
-  var copy2 = arrayBuffer.slice(0);
-
-  return workerExec({ action: 'open', buffer: new Uint8Array(copy1) }, [copy1])
-    .catch(function() {
-      // Fallback: transfer failed, try without transferable
-      STATE.workerBusy = false;
-      return workerExec({ action: 'open', buffer: new Uint8Array(copy2) });
+// CREATE TABLE text for every table in the Parquet manifest. Only used when the
+// semantic context could not be loaded. Pure.
+function schemaFromManifest(tables) {
+  return Object.keys(tables || {}).sort().map(function(name) {
+    var cols = (tables[name].columns || []).map(function(c) {
+      return '  "' + c.name.replace(/"/g, '""') + '" ' + (DUCKDB_TYPE_NAMES[c.type] || c.type);
     });
+    return 'CREATE TABLE "' + name + '" (\n' + cols.join(',\n') + '\n);';
+  }).join('\n\n');
 }
+var DUCKDB_TYPE_NAMES = { int64: 'BIGINT', double: 'DOUBLE', string: 'VARCHAR', bool: 'BOOLEAN' };
 
-function loadSchema() {
-  return workerExec({ action: 'exec', sql: SCHEMA_QUERY })
-    .then(function(data) {
-      if (!data.results || data.results.length === 0) return '';
-      var rows = data.results[0].values;
-      return rows.map(function(r) { return r[1]; }).join('\n\n');
-    });
+// Run one query. Resolves to {results: [{columns, values}]} or {error}, never rejects.
+async function execSql(sql) {
+  STATE.busy = true;
+  try {
+    var r = await STATE.db.query(sql);
+    return { results: [{ columns: r.fields.map(function(f) { return f.name; }), values: r.rows }] };
+  } catch (e) {
+    return { error: String(e && e.message || e).replace(/^Error: /, '') };
+  } finally {
+    STATE.busy = false;
+  }
 }
 
 function loadExtendedContext() {
@@ -340,7 +179,7 @@ function fetchExtendedContext() {
 function fetchSemanticContext() {
   // Fetch the pre-generated semantic context (schema + sample rows + column notes).
   // This is a static asset so it can be fetched immediately on page load,
-  // independently of DB loading. Falls back to raw schema from sqlite_master if unavailable.
+  // independently of the engine. Falls back to the schema from the Parquet manifest if unavailable.
   fetch('assets/db_semantic_context.txt?v=' + document.querySelector('meta[name="build-date"]')?.content || Date.now())
     .then(function(r) {
       if (!r.ok) throw new Error('HTTP ' + r.status);
@@ -355,14 +194,13 @@ function fetchSemanticContext() {
     });
 }
 
-function onDBReady(fromCache) {
+function onDBReady() {
   var statusEl = document.getElementById('ai-db-status');
   statusEl.classList.remove('ai-db-status--error');
+  var n = STATE.db ? STATE.db.names.length : 0;
   document.getElementById('ai-db-status-text').textContent =
-    fromCache ? '✓ Database loaded from cache.' : '✓ Database loaded.';
-  document.getElementById('ai-db-progress-wrap').style.display = 'none';
-  document.getElementById('ai-load-db').style.display = 'none';
-  document.getElementById('ai-refresh-db').style.display = '';
+    '✓ Ready: ' + n + ' tables, data updated ' + String(STATE.db && STATE.db.manifest.generated || '').slice(0, 10) +
+    '. Each table is downloaded the first time a question needs it.';
   document.getElementById('ai-submit').disabled = false;
   document.getElementById('ai-question').placeholder =
     'Ask a question about the environmental data… (Shift+Enter for newline, Enter to submit)';
@@ -372,7 +210,6 @@ function setDBError(message) {
   var statusEl = document.getElementById('ai-db-status');
   statusEl.classList.add('ai-db-status--error');
   document.getElementById('ai-db-status-text').textContent = message;
-  document.getElementById('ai-db-progress-wrap').style.display = 'none';
 }
 
 // ─── Settings Management ──────────────────────────────────────────────────────
@@ -741,9 +578,13 @@ function validateTableSelection(names, parsed) {
   return out.slice(0, MAX_SELECTED_TABLES);
 }
 
-// Table names referenced by a SQLite "no such table" error, if any. Pure.
+// The table named by a "table does not exist" error, if any. Pure. Handles
+// DuckDB ("Catalog Error: Table with name X does not exist!") and SQLite
+// ("no such table: X").
 function missingTableFromError(errorMsg) {
-  var m = String(errorMsg || '').match(/no such table:\s*["`]?([\w.]+)/i);
+  var text = String(errorMsg || '');
+  var m = text.match(/Table with name\s+["`]?([\w.]+?)["`]?\s+does not exist/i) ||
+          text.match(/no such table:\s*["`]?([\w.]+)/i);
   return m ? m[1].replace(/^main\./, '') : null;
 }
 
@@ -755,7 +596,7 @@ function getParsedContext() {
 
 function buildTableSelectionPrompt(parsed) {
   return [
-    'You select database tables for a SQL analyst working on Massachusetts environmental data (SQLite).',
+    'You select database tables for a SQL analyst working on Massachusetts environmental data (DuckDB).',
     'Here is every table, with its row count and a one-line description:',
     '',
     formatCatalog(parsed.catalog),
@@ -809,10 +650,10 @@ function buildStage1SystemPrompt(schema, selectedTables) {
 
   var parsed = Array.isArray(selectedTables) ? getParsedContext() : null;
   // Prefer the pre-generated semantic context (schema + sample rows + column notes);
-  // fall back to raw CREATE TABLE strings from sqlite_master if unavailable.
+  // fall back to CREATE TABLE strings from the Parquet manifest if unavailable.
   if (parsed) {
     parts.push(
-      'The user is querying a SQLite database. Global notes and join patterns follow:',
+      'The user is querying a DuckDB database. Global notes and join patterns follow:',
       '',
       parsed.preamble,
       '',
@@ -833,14 +674,14 @@ function buildStage1SystemPrompt(schema, selectedTables) {
     }
   } else if (STATE.semanticContext) {
     parts.push(
-      'The user is querying a SQLite database. The complete schema, sample rows, and column notes follow:',
+      'The user is querying a DuckDB database. The complete schema, sample rows, and column notes follow:',
       '',
       STATE.semanticContext,
       '',
     );
   } else {
     parts.push(
-      'The user is querying a SQLite database. Here is the complete schema:',
+      'The user is querying a DuckDB database. Here is the complete schema:',
       '',
       '```sql',
       schema,
@@ -887,10 +728,9 @@ function buildStage1SystemPrompt(schema, selectedTables) {
     '  Fields: "lat_col", "lon_col", "text_col" (optional label), "value_col" (optional color/size), "title"',
     '',
     'SQL rules:',
-    '- Never reference the column named "index" — it is a pandas artifact and a reserved SQLite keyword; always omit it',
-    '- Write valid SQLite SELECT statements only',
-    '- The SQLite engine does not support window functions. Never use OVER(), PARTITION BY, ROW_NUMBER(), RANK(), DENSE_RANK(), NTILE(), LAG(), LEAD(), or FILTER(...).',
-    '- To pick the top row(s) within each group, use a correlated subquery instead of a window function: for the single top row per group, keep rows whose value equals (SELECT MAX(value) FROM t2 WHERE t2.group_key = t.group_key); for the top N per group, keep rows whose count of higher-valued peers in the same group is less than N.',
+    '- Write a single valid DuckDB SELECT (or WITH ... SELECT) statement. DuckDB is not SQLite: LIKE is case-sensitive (use ILIKE),',
+    '  dates are VARCHAR (use substr(col, 1, 4) for the year, not strftime), and julianday()/datetime()/date(\'now\') do not exist.',
+    '- For the top row(s) within each group, use a window function: QUALIFY row_number() OVER (PARTITION BY g ORDER BY v DESC) <= N',
     '- Never use INSERT, UPDATE, DELETE, DROP, CREATE, ALTER, or TRUNCATE',
     '- Use LIMIT 500 for row-level queries; no LIMIT for aggregations by geography',
     '- Column names must exactly match the schema above',
@@ -933,7 +773,7 @@ function buildStage2SystemPrompt() {
 
 async function runAnalysis(question) {
   if (!STATE.dbReady) throw new Error('Database not loaded yet.');
-  if (STATE.workerBusy) throw new Error('A query is already running. Please wait.');
+  if (STATE.busy) throw new Error('A query is already running. Please wait.');
 
   // Stage 0: pick the relevant tables so stage 1 gets a small prompt.
   appendChatMessage('assistant', '⏳ Selecting relevant tables…', 'status');
@@ -977,7 +817,7 @@ async function runAnalysis(question) {
     return;
   }
 
-  // Quote bare `index` keyword (pandas artifact; reserved SQLite word).
+  // Quote bare `index` keyword (a pandas artifact name; reserved in SQL).
   // Matches `index` that is not already inside quotes and not part of a longer word.
   stage1.sql = normalizeGeneratedSql(stage1.sql);
 
@@ -988,7 +828,7 @@ async function runAnalysis(question) {
 
   updateLastStatus('⏳ Executing SQL query…');
 
-  // Execute SQL via worker, with a guarded auto-repair loop: on a SQLite error
+  // Execute the SQL, with a guarded auto-repair loop: on a SQL error
   // we feed the failing SQL + error back to the model to correct, then re-run,
   // up to MAX_SQL_RETRIES times. Recovers from errors the engine raises (e.g.
   // unsupported syntax) without the user having to click "Fix error".
@@ -997,7 +837,7 @@ async function runAnalysis(question) {
   // while a revised query shows the final SQL plus a collapsed list of the
   // earlier attempts. See renderSqlDiagnostics().
   var sqlAttempts = [];
-  var sqlResult = await workerExec({ action: 'exec', sql: stage1.sql });
+  var sqlResult = await execSql(stage1.sql);
   sqlAttempts.push({ sql: stage1.sql, error: sqlResult.error || null });
   for (var attempt = 1; sqlResult.error && attempt <= MAX_SQL_RETRIES; attempt++) {
     var missing = missingTableFromError(sqlResult.error);
@@ -1017,7 +857,7 @@ async function runAnalysis(question) {
     if (WRITE_BLOCK_RE.test(stage1.sql)) {
       throw new Error('Retry produced SQL with disallowed operations.');
     }
-    sqlResult = await workerExec({ action: 'exec', sql: stage1.sql });
+    sqlResult = await execSql(stage1.sql);
     sqlAttempts.push({ sql: stage1.sql, error: sqlResult.error || null });
   }
   if (sqlResult.error) {
@@ -1027,7 +867,6 @@ async function runAnalysis(question) {
   renderSqlDiagnostics(sqlAttempts, stage1.sql);
 
   var queryResults = sqlResult.results && sqlResult.results[0];
-  // sql.js returns [] (empty array) for a SELECT that matched 0 rows — results[0] is undefined
   if (!queryResults) {
     if (Array.isArray(sqlResult.results) && sqlResult.results.length === 0) {
       throw new Error(
@@ -1425,7 +1264,7 @@ async function createArtifact(question, sql, queryResults, chartSpec, answerText
     '  <div class="ai-sql-section">',
     '    <button class="ai-sql-toggle">Show SQL ▼</button>',
     '    <a class="ai-explorer-link" target="_blank" rel="noopener" href="' + escapeHTML(explorerLink(sql)) + '"' +
-    ' title="Open this query in the Data Explorer to edit and re-run it. The Explorer uses DuckDB, so a few SQLite-only functions may need changing.">Open in Explorer ↗</a>',
+    ' title="Open this query in the Data Explorer to edit and re-run it.">Open in Explorer ↗</a>',
     '    <pre class="ai-sql-block" style="display:none">' + escapeHTML(sql) + '</pre>',
     '  </div>',
     '  <div class="ai-data-section">',
@@ -1861,18 +1700,15 @@ function explorerLink(sql) {
 
 if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded', function() {
   console.log('[AMEND AI] build: ' + AI_BUILD);
-  initWorker();
   populateSettingsUI();
   fetchSemanticContext();
-  initDatabase();  // auto-load from IndexedDB cache if available
+  initDatabase();  // start the DuckDB engine; tables load when a question needs them
 
   // Open settings drawer automatically when no API key is saved
   if (!loadSettings().apiKey) {
     document.getElementById('ai-settings').setAttribute('open', '');
   }
 
-  document.getElementById('ai-load-db').addEventListener('click', function() { loadDatabase(false); });
-  document.getElementById('ai-refresh-db').addEventListener('click', function() { loadDatabase(true); });
   document.getElementById('ai-save-settings').addEventListener('click', saveSettings);
   document.getElementById('ai-provider').addEventListener('change', function() {
     updateModelUI(this.value);
@@ -1922,6 +1758,7 @@ if (typeof module !== 'undefined' && module.exports) {
     formatCatalog: formatCatalog,
     validateTableSelection: validateTableSelection,
     missingTableFromError: missingTableFromError,
+    schemaFromManifest: schemaFromManifest,
     loadSettings: loadSettings,
     buildTableSelectionPrompt: buildTableSelectionPrompt,
     _state: STATE,

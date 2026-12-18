@@ -56,16 +56,22 @@ test('normalizeGeneratedSql: leaves an already-quoted string literal alone', () 
   assert.strictEqual((out.match(/"index"/g) || []).length, 1);
 });
 
-test('buildStage1SystemPrompt: forbids window functions', () => {
+test('buildStage1SystemPrompt: targets DuckDB and suggests QUALIFY for top-N per group', () => {
   const p = ai.buildStage1SystemPrompt('CREATE TABLE t (a INTEGER);');
-  assert.match(p, /window functions/i);
-  assert.match(p, /ROW_NUMBER/);
-  assert.match(p, /PARTITION BY/);
+  assert.match(p, /DuckDB/);
+  assert.doesNotMatch(p, /does not support window functions/i);
+  assert.match(p, /QUALIFY row_number\(\) OVER \(PARTITION BY/);
+  assert.match(p, /ILIKE/);
 });
 
-test('buildStage1SystemPrompt: recommends the correlated-subquery pattern', () => {
-  const p = ai.buildStage1SystemPrompt('CREATE TABLE t (a INTEGER);');
-  assert.match(p, /correlated subquery/i);
+test('schemaFromManifest: CREATE TABLE text with DuckDB types', () => {
+  const s = ai.schemaFromManifest({
+    B: { columns: [{ name: 'x', type: 'int64' }, { name: 'we"ird', type: 'string' }] },
+    A: { columns: [{ name: 'v', type: 'double' }, { name: 'f', type: 'bool' }, { name: 'o', type: 'other' }] },
+  });
+  assert.strictEqual(s,
+    'CREATE TABLE "A" (\n  "v" DOUBLE,\n  "f" BOOLEAN,\n  "o" other\n);\n\n' +
+    'CREATE TABLE "B" (\n  "x" BIGINT,\n  "we""ird" VARCHAR\n);');
 });
 
 // ─── Table selection (prompt-size reduction) ─────────────────────────────────
@@ -110,7 +116,10 @@ test('validateTableSelection: case-insensitive, dedupes, drops unknowns, caps le
   assert.ok(ai.validateTableSelection(all, p).length <= 6);
 });
 
-test('missingTableFromError: extracts the table from a SQLite error', () => {
+test('missingTableFromError: extracts the table from a DuckDB or SQLite error', () => {
+  assert.strictEqual(ai.missingTableFromError(
+    'Catalog Error: Table with name MADEP_Staff does not exist!\nDid you mean "MADEP_staff"?'), 'MADEP_Staff');
+  assert.strictEqual(ai.missingTableFromError('Catalog Error: Table with name "Foo" does not exist!'), 'Foo');
   assert.strictEqual(ai.missingTableFromError('no such table: MADEP_Staff_Comptroller'), 'MADEP_Staff_Comptroller');
   assert.strictEqual(ai.missingTableFromError('no such table: main.Foo'), 'Foo');
   assert.strictEqual(ai.missingTableFromError('no such column: x'), null);
@@ -128,7 +137,7 @@ test('buildStage1SystemPrompt with selected tables is far smaller than the full 
     assert.ok(!small.includes('### EPA_EJSCREEN_2023'), 'unselected schemas omitted');
     assert.ok(small.includes('- EPA_EJSCREEN_2023'), 'unselected tables still listed in the catalog');
     assert.ok(small.includes('need_tables'));
-    assert.ok(small.includes('Never use OVER()'), 'SQL rules still present');
+    assert.ok(small.includes('QUALIFY row_number()'), 'SQL rules still present');
     assert.ok(small.length < full.length * 0.3, `small ${small.length} vs full ${full.length}`);
     // Meta questions: no tables selected → preamble + catalog only.
     const meta = ai.buildStage1SystemPrompt('', []);

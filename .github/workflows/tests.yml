@@ -77,13 +77,9 @@ jobs:
           cache: pip
 
       - name: Install eval dependencies
-        run: pip install pytest pyyaml
-
-      - name: Download AMEND.db from GCS
-        run: |
-          curl -sL "https://storage.googleapis.com/openamend-data/amend.db" \
-               -o get_data/AMEND.db
-          echo "DB size: $(du -sh get_data/AMEND.db | cut -f1)"
+        # duckdb matches the DuckDB-WASM build the page runs (1.32.0 = DuckDB v1.4.3).
+        # The Parquet tables are downloaded by the test session itself.
+        run: pip install pytest pyyaml duckdb==1.4.3
 
       - name: Run semantic evals
         # Needs a GROQ_API_KEY or OPENAI_API_KEY repository secret; without one
