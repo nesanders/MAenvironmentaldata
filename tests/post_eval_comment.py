@@ -17,6 +17,10 @@ import urllib.error
 SUMMARY_PATH = os.path.join(os.path.dirname(__file__), "eval_results", "summary.json")
 
 
+def _score(value):
+    return "n/a" if value is None else f"{value}/5"
+
+
 def format_comment(summary_data):
     s = summary_data["summary"]
     total = s["total"]
@@ -52,8 +56,8 @@ def format_comment(summary_data):
         f"| Tested | {tested}/{total} ({s.get('cached', 0)} reused from cache) |",
         f"| Hard pass rate | {rate} |",
         f"| Fatal failures | {s['fatal_failures']} |",
-        f"| Mean judge score | {s.get('mean_judge_score', 'n/a')}/5 |",
-        f"| P50 judge score | {s.get('p50_judge_score', 'n/a')}/5 |",
+        f"| Mean judge score | {_score(s.get('mean_judge_score'))} |",
+        f"| P50 judge score | {_score(s.get('p50_judge_score'))} |",
         f"| Model / judge | {model} / {judge} |",
         f"| Semantic context hash | `{summary_data.get('semantic_context_hash', 'n/a')}` |",
         "",
