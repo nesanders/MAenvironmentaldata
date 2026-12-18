@@ -1,18 +1,16 @@
 // AMEND data Explorer: browse and query the AMEND tables in the browser.
 //
-// The data are the weekly Parquet build on GCS (parquet/manifest.json, written by
-// get_data/export_parquet.py). DuckDB-WASM, also served from our bucket (see
-// get_data/publish_duckdb_wasm.sh), reads them directly; every table is a view
-// over its Parquet file, so a table is only downloaded when a query touches it.
+// The engine (DuckDB-WASM over the weekly Parquet build, one lazily created view
+// per table) is amend_duckdb.js, shared with the Ask AI page; load it first.
 //
 // The SQL builders, URL-state and CSV helpers at the top are pure and exported
 // for `node --test docs/assets/` (explorer.test.js). Everything that touches the
 // DOM or DuckDB runs only in the browser.
 
+var AMEND_DB_LIB = (typeof module !== 'undefined' && module.exports)
+  ? require('./amend_duckdb.js') : window.AMENDDuckDB;
+
 var EXPLORER_CONFIG = {
-  duckdbBase: 'https://storage.googleapis.com/openamend-data/duckdb-wasm/1.32.0/',
-  extensionRepo: 'https://storage.googleapis.com/openamend-data/duckdb-extensions',
-  manifestUrl: 'https://storage.googleapis.com/openamend-data/parquet/manifest.json',
   pageSize: 50,
   facetSize: 10,
   sqlDisplayRows: 1000,
@@ -300,15 +298,7 @@ function parseDescriptions(text) {
   return out;
 }
 
-// Which known tables a query mentions (whole-word, case-insensitive). Views are
-// created only for these, because creating a view reads its Parquet file.
-function referencedTables(sql, names) {
-  var text = String(sql || '');
-  return (names || []).filter(function(n) {
-    var esc = n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    return new RegExp('(^|[^A-Za-z0-9_])' + esc + '($|[^A-Za-z0-9_])', 'i').test(text);
-  });
-}
+var referencedTables = AMEND_DB_LIB.referencedTables;
 
 // Most recent first, no duplicates, at most max entries.
 function pushHistory(list, sql, max) {
@@ -497,11 +487,7 @@ function explorerApp(root) {
   var CFG = Object.assign({}, EXPLORER_CONFIG);
   // Test hooks, honoured only on a local server so a link can't swap the code we load.
   var qs = new URLSearchParams(location.search);
-  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) {
-    if (qs.get('duckdb')) CFG.duckdbBase = qs.get('duckdb');
-    if (qs.get('manifest')) CFG.manifestUrl = qs.get('manifest');
-    if (qs.get('plotly')) CFG.plotlyUrl = qs.get('plotly');
-  }
+  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && qs.get('plotly')) CFG.plotlyUrl = qs.get('plotly');
   var useHttpfs = qs.get('httpfs') === '1';
   var HISTORY_KEY = 'amend-explorer-history';
 
@@ -516,7 +502,7 @@ function explorerApp(root) {
   };
 
   var S = {
-    conn: null, manifest: null, tables: {}, views: {}, loaded: {}, descriptions: {},
+    manifest: null, tables: {}, descriptions: {},
     state: { mode: 'home' }, lastBrowse: null, renderToken: 0, lastResult: null, readyText: '',
     summaryCol: null, panel: null,
   };
@@ -549,85 +535,22 @@ function explorerApp(root) {
     return plotlyPromise;
   }
 
-  // Create (once) the view for each table the query names. Parallel queries share
-  // the pending promise, so none runs before its view exists.
-  async function ensureViews(sql) {
-    var names = referencedTables(sql, Object.keys(S.tables));
-    var fresh = names.filter(function(n) { return !S.loaded[n]; });
-    if (fresh.length) {
-      status('Downloading ' + fresh.map(function(n) { return n + ' (' + formatBytes(S.tables[n].bytes) + ')'; }).join(', ') + '…');
-    }
-    try {
-      for (var i = 0; i < names.length; i++) {
-        var n = names[i];
-        if (!S.views[n]) {
-          S.views[n] = S.conn.query('CREATE OR REPLACE VIEW ' + quoteIdent(n) +
-            ' AS SELECT * FROM read_parquet(' + sqlLiteral(S.manifest.base_url + S.tables[n].file) + ')')
-            .catch(function(e) { delete S.views[n]; throw e; });
-        }
-        await S.views[n];
-      }
-    } finally {
-      if (fresh.length) status(S.readyText);
-    }
-    return fresh;
-  }
-
-  async function query(sql) {
-    var fresh = await ensureViews(sql);
-    if (fresh.length) status('Reading ' + fresh.join(', ') + '…');
-    try {
-      var res = await S.conn.query(sql);
-    } finally {
-      if (fresh.length) status(S.readyText);
-    }
-    fresh.forEach(function(n) { S.loaded[n] = true; });
-    var fields = res.schema.fields.map(function(f) { return { name: f.name, type: String(f.type) }; });
-    var rows = res.toArray().map(function(r) {
-      return fields.map(function(f) { return r[f.name]; });
-    });
-    return { fields: fields, rows: rows };
-  }
+  var query = function() { throw new Error('The query engine is not ready yet.'); };
 
   // --- Engine and data ---
   async function init() {
-    status('Loading the query engine (about 8 MB, only on your first visit)…');
-    var duckdb = await import(CFG.duckdbBase + 'duckdb-browser.mjs');
-    var bundle = await duckdb.selectBundle({
-      mvp: { mainModule: CFG.duckdbBase + 'duckdb-mvp.wasm', mainWorker: CFG.duckdbBase + 'duckdb-browser-mvp.worker.js' },
-      eh: { mainModule: CFG.duckdbBase + 'duckdb-eh.wasm', mainWorker: CFG.duckdbBase + 'duckdb-browser-eh.worker.js' },
-    });
-    // Workers must be same-origin; a blob worker that imports the script is the documented workaround.
-    var workerUrl = URL.createObjectURL(new Blob(['importScripts(' + JSON.stringify(bundle.mainWorker) + ');'],
-      { type: 'text/javascript' }));
-    var db = new duckdb.AsyncDuckDB(new duckdb.VoidLogger(), new Worker(workerUrl));
-    await db.instantiate(bundle.mainModule, bundle.pthreadWorker, function(p) {
-      if (!p || !p.bytesLoaded) return;
-      var mb = (p.bytesLoaded / 1e6).toFixed(1) + ' MB';
-      status('Loading the query engine… ' + (p.bytesTotal >= p.bytesLoaded
-        ? Math.round(100 * p.bytesLoaded / p.bytesTotal) + '% (' + mb + ')' : mb));
-    });
-    URL.revokeObjectURL(workerUrl);
-    S.conn = await db.connect();
-    await S.conn.query('SET custom_extension_repository = ' + sqlLiteral(CFG.extensionRepo));
-    if (useHttpfs) {
-      try { await S.conn.query('INSTALL httpfs; LOAD httpfs'); console.info('Explorer: httpfs loaded'); }
-      catch (e) { console.warn('Explorer: could not load httpfs', e); }
-    }
-
-    status('Loading the table list…');
     var ctxUrl = root.getAttribute('data-context-url');
-    var results = await Promise.all([
-      fetch(CFG.manifestUrl, { cache: 'no-cache' }).then(function(r) {
-        if (!r.ok) throw new Error('Could not load the data manifest (HTTP ' + r.status + ')');
-        return r.json();
-      }),
-      ctxUrl ? fetch(ctxUrl).then(function(r) { return r.ok ? r.text() : ''; }).catch(function() { return ''; })
-             : Promise.resolve(''),
-    ]);
-    S.manifest = results[0];
-    S.descriptions = parseDescriptions(results[1]);
-    S.tables = S.manifest.tables;
+    var contextP = ctxUrl ? fetch(ctxUrl).then(function(r) { return r.ok ? r.text() : ''; }).catch(function() { return ''; })
+                          : Promise.resolve('');
+    var db = await AMEND_DB_LIB.open({
+      onStatus: status,
+      onActivity: function(text) { status(text || S.readyText); },
+      httpfs: useHttpfs,
+    });
+    query = db.query;
+    S.manifest = db.manifest;
+    S.tables = db.tables;
+    S.descriptions = parseDescriptions(await contextP);
     var names = Object.keys(S.tables);
     S.readyText = 'Ready: ' + names.length + ' tables, data updated ' + (S.manifest.generated || '').slice(0, 10) + '.';
     status(S.readyText);

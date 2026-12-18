@@ -1,4 +1,4 @@
-"""Generate a semantic context file for the AMEND SQLite database.
+"""Generate a semantic context file for the AMEND database (queried with DuckDB in the browser).
 
 Produces docs/assets/db_semantic_context.txt, a plain-text file that is fetched
 by the AI Analysis page and injected into the LLM system prompt in place of the
@@ -13,6 +13,8 @@ import re
 import sqlite3
 import sys
 from datetime import date
+
+from parquet_types import column_types
 
 # ─── Per-table descriptions ────────────────────────────────────────────────────
 TABLE_DESCRIPTIONS = {
@@ -93,7 +95,7 @@ TABLE_DESCRIPTIONS = {
         'earlier report): exclude them with Year NOT LIKE \'%_old\'. Each state has one row per '
         'BudgetDetail per year, so filter to one category (usually '
         'BudgetDetail = \'Environmental Agency Budget\') rather than summing all rows, which '
-        'mixes dollars and percents. Example: SELECT e.State, CAST(e.value AS REAL) / p."2023" '
+        'mixes dollars and percents. Example: SELECT e.State, TRY_CAST(e.value AS DOUBLE) / p."2023" '
         'AS per_capita FROM ECOS_budgets e JOIN Census_statepop p ON p.State = e.State '
         'WHERE e.Year = \'2023\' AND e.BudgetDetail = \'Environmental Agency Budget\' '
         'ORDER BY per_capita DESC.'
@@ -470,10 +472,10 @@ JOIN_RELATIONSHIPS = """
 
 - **Precipitation + CSO by month** (IMPORTANT: incidentDate is YYYY-MM-DD HH:MM:SS, date is YYYY-MM-DD — never join them directly with =, always aggregate to month first):
   WITH monthly_cso AS (
-    SELECT strftime('%Y-%m', incidentDate) AS month, SUM(volumnOfEvent) AS total_vol
+    SELECT substr(incidentDate, 1, 7) AS month, SUM(volumnOfEvent) AS total_vol
     FROM MAEEADP_CSO WHERE eventType LIKE 'CSO%' GROUP BY 1
   ), monthly_precip AS (
-    SELECT strftime('%Y-%m', date) AS month, SUM(precip_in_avg) AS total_precip
+    SELECT substr(date, 1, 7) AS month, SUM(precip_in_avg) AS total_precip
     FROM MA_precipitation_daily GROUP BY 1
   )
   SELECT c.month, c.total_vol, p.total_precip FROM monthly_cso c JOIN monthly_precip p ON c.month = p.month ORDER BY 1
@@ -545,7 +547,7 @@ TABLE_QUERY_PATTERNS = {
     WHERE s.is_environmental = 1
     GROUP BY l.entity_name, l.client_name, l.year
   )
-  SELECT e.year, SUM(e.compensation * CAST(ec.n_env AS FLOAT) / bc.n_all) AS env_spend
+  SELECT e.year, SUM(e.compensation * CAST(ec.n_env AS DOUBLE) / bc.n_all) AS env_spend
   FROM MA_Lobbying_Employers e
   JOIN bill_counts bc ON e.entity_name = bc.entity_name AND e.client_name = bc.client_name AND e.year = bc.year
   JOIN env_counts ec ON e.entity_name = ec.entity_name AND e.client_name = ec.client_name AND e.year = ec.year
@@ -591,7 +593,7 @@ TABLE_QUERY_PATTERNS = {
     CASE WHEN client_count >= 10 THEN 'Heavily lobbied (10+ clients)'
          WHEN client_count >= 3  THEN 'Moderately lobbied (3–9 clients)'
          ELSE 'Lightly lobbied (1–2 clients)' END AS lobby_tier,
-    AVG(CAST(b.passed AS FLOAT)) AS pass_rate,
+    AVG(CAST(b.passed AS DOUBLE)) AS pass_rate,
     COUNT(*) AS n_bills
   FROM (
     SELECT l.bill_id, l.general_court, COUNT(DISTINCT l.client_name) AS client_count
@@ -618,7 +620,7 @@ TABLE_QUERY_PATTERNS = {
     SELECT year, SUM(compensation) AS lobbying_spend FROM MA_Lobbying_Employers
     WHERE client_name != 'Total salaries received' GROUP BY year
   ), enforcement AS (
-    SELECT strftime('%Y', EnforcementDate) AS year, COUNT(*) AS n_actions FROM MAEEADP_Enforcement GROUP BY 1
+    SELECT CAST(substr(EnforcementDate, 1, 4) AS INTEGER) AS year, COUNT(*) AS n_actions FROM MAEEADP_Enforcement GROUP BY 1
   )
   SELECT s.year, s.lobbying_spend, e.n_actions FROM spend s LEFT JOIN enforcement e ON s.year = e.year ORDER BY s.year
 """,
@@ -626,6 +628,11 @@ TABLE_QUERY_PATTERNS = {
 
 GLOBAL_NOTES = """
 ## Global Data Notes
+
+- **SQL dialect: DuckDB** (not SQLite). LIKE is case-sensitive: use ILIKE, or UPPER() on both sides.
+  `/` returns a decimal (`//` is integer division). Window functions and QUALIFY are supported.
+  SQLite's julianday(), datetime(), date('now') and total() do not exist: use current_date,
+  date_diff('day', a, b), sum(). VARCHAR columns holding numbers need TRY_CAST(col AS DOUBLE).
 
 - **ALL CAPS strings**: Geographic text fields (municipality, Town, waterBody, DischargesBody) are stored in ALL CAPS.
   Always filter with: WHERE UPPER(column) = UPPER('value')  or  WHERE UPPER(column) LIKE UPPER('%value%')
@@ -647,8 +654,9 @@ GLOBAL_NOTES = """
   MAEEADP_CSO.municipality, but Census_ACS has no EJSCREEN percentile data.
 
 - **Date formats**: InspectionDate, EnforcementDate, FinalDecisionDate are YYYY-MM-DD strings.
-  incidentDate (MAEEADP_CSO) is YYYY-MM-DD HH:MM:SS — use substr(incidentDate, 1, 10) or strftime('%Y-%m', incidentDate) to extract date/month.
-  Extract year with: strftime('%Y', date_col) or substr(date_col, 1, 4).
+  incidentDate (MAEEADP_CSO) is YYYY-MM-DD HH:MM:SS. Dates are VARCHAR, so strftime() fails on them:
+  use substr(col, 1, 4) for the year, substr(col, 1, 7) for YYYY-MM, substr(col, 1, 10) for the date,
+  and CAST(substr(col, 1, 10) AS DATE) before date arithmetic.
 """
 
 
@@ -687,13 +695,12 @@ def _trunc(v, n=CELL_MAX_CHARS):
 _SIMPLE_IDENT = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*$')
 
 
-def compact_create_table(table, col_infos, width=110):
-    """CREATE TABLE text built from PRAGMA table_info: hidden pandas columns
-    dropped, several columns per line (one-per-line costs ~2 tokens/column)."""
+def compact_create_table(table, col_types, width=110):
+    """CREATE TABLE text from [(column, DuckDB type)] (parquet_types.column_types:
+    the types the browser's DuckDB sees, hidden pandas columns already dropped),
+    several columns per line (one-per-line costs ~2 tokens/column)."""
     cols = []
-    for _cid, name, ctype, *_ in col_infos:
-        if name in HIDDEN_COLS:
-            continue
+    for name, ctype in col_types:
         ident = name if _SIMPLE_IDENT.match(name) else '"' + name.replace('"', '""') + '"'
         cols.append(f'{ident} {ctype}'.strip())
     lines, cur_line = [], ''
@@ -776,7 +783,7 @@ def generate_semantic_context(db_path):
 
         # Compact CREATE TABLE (hidden pandas columns dropped)
         parts.append('```sql')
-        parts.append(compact_create_table(table, col_infos))
+        parts.append(compact_create_table(table, column_types(conn, table)))
         parts.append('```')
         parts.append('')
 

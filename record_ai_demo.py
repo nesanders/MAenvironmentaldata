@@ -87,20 +87,10 @@ async def run_demo(page, provider, model, api_key, question_index):
     await page.wait_for_timeout(2000)
     await inject_cursor(page)
 
-    # ── Load database ──────────────────────────────────────────────────────────
+    # ── Wait for the query engine (DuckDB-WASM; tables load per question) ──────
+    await page.wait_for_selector("#ai-submit:not([disabled])", timeout=120000)
     db_status = await page.locator("#ai-db-status-text").text_content()
-    print(f"DB status: {db_status}")
-
-    load_button = page.locator("#ai-load-db")
-    if await load_button.is_visible():
-        print("Loading database...")
-        await load_button.click()
-        await page.wait_for_selector("#ai-submit:not([disabled])", timeout=120000)
-        print("  Database loaded!")
-        await page.wait_for_timeout(3000)
-        await inject_cursor(page)  # Re-inject after DB load updates DOM
-    else:
-        print("  Database already loaded")
+    print(f"Engine status: {db_status}")
 
     await page.wait_for_timeout(1000)
 
