@@ -7,6 +7,8 @@ Generated: 2026-12-18
   `/` returns a decimal (`//` is integer division). Window functions and QUALIFY are supported.
   SQLite's julianday(), datetime(), date('now') and total() do not exist: use current_date,
   date_diff('day', a, b), sum(). VARCHAR columns holding numbers need TRY_CAST(col AS DOUBLE).
+  Every non-aggregated SELECT column must be in GROUP BY. In GROUP BY, a name that is also a table
+  column means the column, not your SELECT alias: prefer GROUP BY 1, 2 or aliases unlike column names.
 
 - **ALL CAPS strings**: Geographic text fields (municipality, Town, waterBody, DischargesBody) are stored in ALL CAPS.
   Always filter with: WHERE UPPER(column) = UPPER('value')  or  WHERE UPPER(column) LIKE UPPER('%value%')
@@ -45,13 +47,13 @@ Generated: 2026-12-18
 
 - **Precipitation + CSO by month** (IMPORTANT: incidentDate is YYYY-MM-DD HH:MM:SS, date is YYYY-MM-DD — never join them directly with =, always aggregate to month first):
   WITH monthly_cso AS (
-    SELECT substr(incidentDate, 1, 7) AS month, SUM(volumnOfEvent) AS total_vol
+    SELECT substr(incidentDate, 1, 7) AS ym, SUM(volumnOfEvent) AS total_vol
     FROM MAEEADP_CSO WHERE eventType LIKE 'CSO%' GROUP BY 1
   ), monthly_precip AS (
-    SELECT substr(date, 1, 7) AS month, SUM(precip_in_avg) AS total_precip
+    SELECT substr(date, 1, 7) AS ym, SUM(precip_in_avg) AS total_precip
     FROM MA_precipitation_daily GROUP BY 1
   )
-  SELECT c.month, c.total_vol, p.total_precip FROM monthly_cso c JOIN monthly_precip p ON c.month = p.month ORDER BY 1
+  SELECT c.ym, c.total_vol, p.total_precip FROM monthly_cso c JOIN monthly_precip p ON c.ym = p.ym ORDER BY 1
 
 - **CSO watershed choropleth** (use this pattern for watershed-level CSO aggregations):
   MAEEADP_CSO JOIN CSO_WatershedMapping ON MAEEADP_CSO.waterBody = CSO_WatershedMapping.waterBody
@@ -484,6 +486,8 @@ aa1211f5-79ee-4cac-9951-bdf83e2ab388	22000141	2022-07-28 00:00:00	1:00	PM	Public
 - `municipality`: ALL CAPS town name (e.g. BOSTON, CAMBRIDGE). Use UPPER() for filtering.
 - `volumnOfEvent`: Discharge volume in gallons. Source data uses this misspelled name; volumeOfEvent is an alias with identical values — prefer volumeOfEvent in new queries.
 - `volumeOfEvent`: Discharge volume in gallons. Correctly-spelled alias for volumnOfEvent.
+- `permiteeName`: Operator name, ALL CAPS. Spelled permiteeName (ONE "t"; there is no permitteeName column). e.g. CITY OF NEW BEDFORD, MASSACHUSETTS WATER RESOURCES AUTHORITY.
+- `month`: Month number of the incident. Because this column exists, GROUP BY month binds to it, NOT to a SELECT alias named month: give a year-month alias another name (e.g. ym) or GROUP BY 1.
 - `Year`: Calendar year as INTEGER (e.g. 2023).
 - `incidentDate`: Format: YYYY-MM-DD HH:MM:SS datetime string (e.g. "2022-07-02 00:00:00"). NOT a plain date — use substr(incidentDate, 1, 10) to get the YYYY-MM-DD portion for date comparisons.
 - `eventType`: Values include: "CSO – UnTreated", "CSO – Treated", "Partially Treated – Blended", "SSO – System Surcharging Under High Flow Conditions", etc. WARNING: there is NO simple "CSO" value — to filter for CSO events use: eventType LIKE 'CSO%'
@@ -492,10 +496,8 @@ aa1211f5-79ee-4cac-9951-bdf83e2ab388	22000141	2022-07-28 00:00:00	1:00	PM	Public
 - `amPm`: ALL CAPS. PM, AM
 - `reporterClass`: Public Notification Report, Verified Data Report, No Events for the month
 - `permiteeClass`: CSO, Non-CSO
-- `permiteeName`: ALL CAPS. CITY OF NEW BEDFORD, CITY OF FALL RIVER, SPRINGFIELD WATER & SEWER COMMISSION, CITY OF HOLYOKE, LOWELL REGIONAL WASTEWATER UTILITY, CITY OF CHICOPEE, CITY OF HAVERHILL, BOSTON WATER & SEWER COMMISSION, CITY OF FITCHBURG, LYNN WATER & SEWER COMMISSION, MASSACHUSETTS WATER RESOURCES AUTHORITY, TOWN OF MONTAGUE, ... (67 total)
 - `permiteeId`: ALL CAPS. MA0100781, MA0100382, MA0101613, MA0101630, MA0100633, MA0101508, MA0101621, MA0101192, MA0100986, MA0100552, MA0103284, MA0100137, ... (44 total)
 - `reportingType`: Initial-Ceased, Initial-Ongoing, Ongoing, Ceased
-- `month`: Sep, Oct, Nov
 
 ---
 
