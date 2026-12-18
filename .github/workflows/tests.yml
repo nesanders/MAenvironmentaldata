@@ -55,7 +55,7 @@ jobs:
         run: python assemble_db.py --no-upload
 
       - name: Run DB assembly tests
-        run: pytest tests/test_db_assembly.py tests/test_export_parquet.py -v
+        run: pytest tests/test_db_assembly.py tests/test_export_parquet.py tests/test_lobbying_parser.py -v
 
   evals:
     name: Semantic evals

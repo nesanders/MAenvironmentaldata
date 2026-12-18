@@ -481,8 +481,9 @@ if __name__ == '__main__':
 		# undone here if period_end is dropped from this key, since the two
 		# periods' rows otherwise collide on every other field and this step
 		# would silently keep only the higher-amount period.
+		# chamber too: bill_number is a bare integer shared by H and S bills.
 		_lb_key = ['entity_name', 'client_name', 'year', 'period_end',
-		           'general_court', 'bill_number', 'position']
+		           'general_court', 'chamber', 'bill_number', 'position']
 		_lb_before = len(_lb)
 		_lb = (_lb.sort_values('amount', ascending=False, na_position='last')
 		          .drop_duplicates(subset=_lb_key, keep='first')
