@@ -104,6 +104,9 @@ def main():
     ap.add_argument('--limit-batches', type=int, default=None,
                     help='Process only the first N batches (for testing)')
     ap.add_argument('--no-upload', action='store_true', help='Skip GCS upload of CSVs')
+    ap.add_argument('--batches-dir', default=None,
+                    help='Read raw_html_batch_*.tar.gz from this local folder instead of '
+                         'GCS (full mode; implies --no-upload)')
     ap.add_argument('--incremental', action='store_true',
                     help='Process only batches not in the GCS marker and merge into '
                          'existing CSVs (for weekly CI). Full mode rebuilds from scratch.')
@@ -114,7 +117,11 @@ def main():
     print(f'Manifest: {len(manifest):,} archived pages expected '
           f'(from {len(links):,} links rows)')
 
-    all_batches = _list_batches()
+    if args.batches_dir:
+        args.no_upload = True
+        all_batches = sorted(str(p) for p in Path(args.batches_dir).glob('*.tar.gz'))
+    else:
+        all_batches = _list_batches()
     processed = _load_processed() if args.incremental else set()
     batches = [b for b in all_batches if b.rsplit('/', 1)[-1] not in processed]
     if args.limit_batches:
@@ -139,18 +146,32 @@ def main():
     employers, bills, campaigns, edges, expenses, purposes = [], [], [], [], [], []
     reg_by = {}  # (entity_name, year) -> reg_type, from summary pages
     seen_disc, seen_summ = set(), set()  # avoid double-processing duplicate pages
+    # Amendments: an earlier version of a filing is superseded by the newest one
+    # (see g.parse_summary). Known from the links CSV (get_MA_lobbying.py stamps
+    # superseded_by) and from every archived copy of every summary page — a later
+    # copy lists amendments an earlier one predates, so take the union.
+    superseded = set()  # page filenames of stale versions
+    replacing = set()   # page filenames of current versions that amend earlier ones
+    if 'superseded_by' in links.columns:
+        for old, new in links[['disc_url', 'superseded_by']].dropna().itertuples(index=False):
+            superseded.add(_sha1(old) + '.html')
+            replacing.add(_sha1(new) + '.html')
+    disc_period = {}  # page filename -> (registrant, period_end)
     n_pages = n_unmatched = 0
 
     for i, batch_uri in enumerate(batches, 1):
         with tempfile.TemporaryDirectory(dir='.') as tmp:
             tmp = Path(tmp)
             local_tar = tmp / 'batch.tar.gz'
-            if os.system(f'gsutil -q cp {batch_uri} {local_tar}') != 0:
+            if args.batches_dir:
+                local_tar = Path(batch_uri)
+            elif os.system(f'gsutil -q cp {batch_uri} {local_tar}') != 0:
                 print(f'  WARNING: failed to download {batch_uri}; skipping')
                 continue
             with tarfile.open(local_tar) as tf:
                 tf.extractall(tmp)
-            local_tar.unlink()
+            if not args.batches_dir:
+                local_tar.unlink()
             html_files = list(tmp.rglob('*.html'))
             for hf in html_files:
                 meta = manifest.get(hf.name)
@@ -161,6 +182,12 @@ def main():
                 year = int(year) if pd.notna(year) else None
                 soup = BeautifulSoup(hf.read_text(encoding='utf-8'), 'html.parser')
                 n_pages += 1
+
+                if ptype == 'summary':
+                    # Before the duplicate check: every copy can add amendments.
+                    for old, new in g.parse_summary(soup)['superseded'].items():
+                        superseded.add(_sha1(old) + '.html')
+                        replacing.add(_sha1(new) + '.html')
 
                 if ptype == 'disclosure':
                     if hf.name in seen_disc:
@@ -174,18 +201,23 @@ def main():
                     # actually filed it (see parse_disclosure_registrant()).
                     true_entity = detail.get('registrant_name') or entity
                     period_end = detail.get('period_end')
+                    page = hf.name  # source page, to drop superseded versions later
+                    disc_period[page] = (true_entity, period_end)
                     for c in detail['compensation']:
                         employers.append({'entity_name': true_entity, 'client_name': c['client_name'],
                                           'year': year, 'period_end': period_end,
                                           'compensation': c['amount'],
-                                          '_disc_reg_type': detail.get('registrant_type')})
+                                          '_disc_reg_type': detail.get('registrant_type'),
+                                          '_page': page})
                     for b in detail['bills']:
                         bills.append({'entity_name': true_entity, 'year': year,
-                                      'period_end': period_end, **b})
+                                      'period_end': period_end, **b, '_page': page})
                     for cc in g.parse_campaign_contributions(soup):
-                        campaigns.append({'entity_name': true_entity, 'year': year, **cc})
+                        campaigns.append({'entity_name': true_entity, 'year': year, **cc,
+                                          '_page': page})
                     for ex in g.parse_expenses(soup):
-                        expenses.append({'entity_name': true_entity, 'year': year, **ex})
+                        expenses.append({'entity_name': true_entity, 'year': year, **ex,
+                                         '_page': page})
 
                 elif ptype == 'summary':
                     if hf.name in seen_summ:
@@ -214,6 +246,25 @@ def main():
         print(f'NOTE: {n_unmatched:,} archived pages had no manifest match '
               '(stale links or search pages) — skipped')
 
+    # ── Amendments: keep only the newest version of each filing ─────────────────
+    n_before = (len(employers), len(bills), len(campaigns), len(expenses))
+    employers, bills, campaigns, expenses = (
+        [r for r in rows if r['_page'] not in superseded]
+        for rows in (employers, bills, campaigns, expenses))
+    n_sup = len(superseded & set(disc_period))
+    print(f'Amendments: {len(superseded):,} superseded filing versions known, '
+          f'{n_sup:,} of them in the processed pages; rows dropped: '
+          f'{n_before[0] - len(employers):,} comp, {n_before[1] - len(bills):,} bills, '
+          f'{n_before[2] - len(campaigns):,} contrib, {n_before[3] - len(expenses):,} exp')
+    # In incremental mode the earlier versions' rows are already in the CSVs:
+    # an amendment in this batch replaces everything its registrant reported for
+    # that period. Only employers and bills carry period_end.
+    replaced_periods = {disc_period[p] for p in replacing & set(disc_period)
+                        if p not in superseded and disc_period[p][1]}
+    for rows in (employers, bills, campaigns, expenses):
+        for r in rows:
+            r.pop('_page', None)
+
     # reg_type is normally read off the entity's own summary page. Prefer that
     # when available, but fall back to the type derived directly from the
     # disclosure page's own registrant block (_disc_reg_type) — the corrected
@@ -226,11 +277,17 @@ def main():
     # ── Write CSVs (dedup where a natural key exists) ───────────────────────────
     # In incremental mode, merge new rows into the existing CSV restored from GCS;
     # dedup keeps the LAST occurrence so a reparse of an amended page wins.
-    def _write(rows, name, dedup=None, quote_all=False):
+    def _write(rows, name, dedup=None, quote_all=False, by_period=False):
         df = pd.DataFrame(rows)
         if args.incremental:
             existing = _restore_existing(name)
             if not existing.empty:
+                if by_period and replaced_periods and 'period_end' in existing.columns:
+                    n0 = len(existing)
+                    for entity, period_end in replaced_periods:
+                        existing = g.replace_superseded_rows(existing, entity, period_end)
+                    if len(existing) < n0:
+                        print(f'  {name}: {n0 - len(existing):,} rows replaced by amendments')
                 df = pd.concat([existing, df], ignore_index=True)
         if dedup and not df.empty:
             df = df.drop_duplicates(subset=dedup, keep='last')
@@ -249,11 +306,12 @@ def main():
         # be parsed. bills previously had no year in its key at all, which
         # could also collide same-bill/same-client rows across the two
         # calendar years of a single General Court session.
-        _write(employers, 'MA_lobbying_employers.csv',
-               dedup=['entity_name', 'client_name', 'year', 'period_end']),
-        _write(bills, 'MA_lobbying_bills.csv',
-               dedup=['entity_name', 'client_name', 'bill_number', 'general_court',
-                      'year', 'period_end'], quote_all=True),
+        # chamber is in the bills key: bill_number is a bare integer, so H2826
+        # and S2826 for the same client and period would otherwise collide.
+        _write(employers, 'MA_lobbying_employers.csv', dedup=g.EMPLOYERS_KEY,
+               by_period=True),
+        _write(bills, 'MA_lobbying_bills.csv', dedup=g.BILLS_KEY, quote_all=True,
+               by_period=True),
         _write(campaigns, 'MA_lobbying_campaign_contributions.csv',
                dedup=['entity_name', 'year', 'lobbyist_name', 'recipient_name', 'date', 'amount']),
         _write(edges, 'MA_lobbying_lobbyists.csv', dedup=['lobbyist_name', 'entity_name', 'year']),

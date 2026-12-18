@@ -1,0 +1,52 @@
+name: Rebuild lobbying CSVs (manual)
+
+# Re-parses the whole raw-HTML archive (gs://openamend-data/raw_html/, ~1.5 GB,
+# ~100 batches) into the six MA_lobbying_*.csv files and uploads them to GCS,
+# replacing what the weekly incremental runs built up. Run it after a parser
+# change that should apply to past filings. The next weekly update then builds
+# the DB from the rebuilt CSVs (reparse --incremental restores them from GCS).
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: update-weekly  # never overlap with the weekly run, which writes the same files
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+
+jobs:
+  rebuild:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements-ci.txt
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - name: Set up Cloud SDK (provides gsutil)
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Download the links CSV (archive manifest)
+        run: gsutil -q cp gs://openamend-data/MA_lobbying_summary_links.csv docs/data/
+
+      - name: Reparse the full archive and upload
+        working-directory: get_data
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: python reparse_lobbying_archive.py
