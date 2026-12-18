@@ -1,0 +1,83 @@
+/* AMEND data Explorer (docs/data/sql_demo.html, docs/assets/explorer.js) */
+
+.explorer { font-size: 0.95em; }
+.explorer [hidden] { display: none !important; }
+
+.ex-status { margin: 0.5em 0 1em; color: #555; font-style: italic; }
+.ex-error, .ex-error-box { color: #8a1c1c; }
+.ex-error-box {
+  background: #fdf0f0; border: 1px solid #e3b3b3; border-radius: 4px;
+  padding: 0.6em 0.8em; margin: 0.6em 0; white-space: pre-wrap; font-family: monospace; font-size: 0.9em;
+}
+.ex-meta { color: #666; font-size: 0.9em; }
+
+.ex-layout { display: flex; gap: 1.2em; align-items: flex-start; }
+.ex-sidebar { flex: 0 0 240px; position: sticky; top: 0.5em; max-height: 90vh; overflow-y: auto; }
+.ex-sidebar input { width: 100%; box-sizing: border-box; padding: 0.35em; margin-bottom: 0.5em; }
+.ex-table-list { list-style: none; margin: 0; padding: 0; }
+.ex-table-list li { padding: 0.25em 0.3em; border-radius: 3px; }
+.ex-table-list li .ex-meta { display: block; font-size: 0.8em; }
+.ex-table-link { word-break: break-word; }
+.ex-table-link.active { font-weight: bold; }
+.ex-table-list li:has(.active) { background: rgba(67, 141, 88, 0.15); }
+
+.ex-main { flex: 1 1 auto; min-width: 0; }
+.ex-tabs { display: flex; gap: 0.3em; border-bottom: 1px solid #ccc; margin-bottom: 0.8em; }
+.ex-tab {
+  background: none; border: 1px solid transparent; border-bottom: none; padding: 0.4em 1em;
+  cursor: pointer; font: inherit; border-radius: 4px 4px 0 0; margin-bottom: -1px;
+}
+.ex-tab.active { border-color: #ccc; background: #fff; font-weight: bold; }
+
+.ex-desc { max-width: 60em; }
+.ex-filter-form, .ex-toolbar { display: flex; flex-wrap: wrap; gap: 0.4em; align-items: center; margin: 0.6em 0; }
+.ex-filter-form select, .ex-filter-form input, .ex-toolbar select { padding: 0.3em; max-width: 18em; }
+.ex-spacer { flex: 1 1 auto; }
+.explorer .button { padding: 0.3em 0.8em; font-size: 0.9em; cursor: pointer; }
+.explorer .button:disabled { opacity: 0.5; cursor: default; }
+
+.ex-chips { display: flex; flex-wrap: wrap; gap: 0.4em; margin: 0.4em 0; }
+.ex-chip {
+  background: #eef5f0; border: 1px solid #b8d4c0; border-radius: 12px; padding: 0.15em 0.3em 0.15em 0.7em;
+  font-family: monospace; font-size: 0.85em;
+}
+.ex-chip button { background: none; border: none; cursor: pointer; font-size: 1.1em; line-height: 1; padding: 0 0.3em; }
+
+.ex-facet { background: #f7f7f7; border: 1px solid #ddd; border-radius: 4px; padding: 0.5em 0.8em; margin: 0.5em 0; }
+.ex-facet-title { font-size: 0.9em; margin-bottom: 0.3em; }
+.ex-facet ul { list-style: none; margin: 0; padding: 0; columns: 2 18em; }
+.ex-facet-value {
+  background: none; border: none; padding: 0; cursor: pointer; color: #1a5fa8; text-decoration: underline;
+  font: inherit; text-align: left;
+}
+
+.ex-grid { overflow-x: auto; max-height: 70vh; overflow-y: auto; border: 1px solid #ddd; border-radius: 4px; }
+.ex-grid:empty { display: none; }
+.ex-loading { opacity: 0.5; transition: opacity 0.2s; }
+.ex-table { border-collapse: collapse; font-size: 0.85em; width: max-content; min-width: 100%; }
+.ex-table th, .ex-table td {
+  border-bottom: 1px solid #eee; padding: 0.3em 0.6em; text-align: left; vertical-align: top;
+  max-width: 28em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.ex-table th { position: sticky; top: 0; background: #f2f2f2; z-index: 1; }
+.ex-table td.ex-num { text-align: right; font-variant-numeric: tabular-nums; }
+.ex-table td.ex-null::after { content: 'null'; color: #bbb; font-style: italic; }
+.ex-table tbody tr:hover { background: #fafafa; }
+.ex-sort { background: none; border: none; padding: 0; font: inherit; font-weight: bold; cursor: pointer; }
+
+#ex-sql-input {
+  width: 100%; box-sizing: border-box; font-family: monospace; font-size: 0.95em;
+  padding: 0.5em; border: 1px solid #ccc; border-radius: 4px; tab-size: 2;
+}
+
+@media (max-width: 760px) {
+  .ex-layout { flex-direction: column; }
+  .ex-sidebar { position: static; flex: none; width: 100%; max-height: 14em; }
+}
+
+/* The Dinky theme fixes the page at 960px with a 650px content column. The
+   Explorer needs the room, so on wide screens this page uses the full width. */
+@media screen and (min-width: 961px) {
+  body:has(#explorer) .wrapper { width: auto; margin: 0 1.5em 0 0; }
+  body:has(#explorer) .wrapper > section { width: calc(100% - 330px); }
+}
