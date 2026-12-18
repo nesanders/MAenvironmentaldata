@@ -1,7 +1,8 @@
 /* AMEND data Explorer (docs/data/sql_demo.html, docs/assets/explorer.js) */
 
-.explorer { font-size: 0.95em; }
+.explorer { font-size: 0.95em; --ex-accent: #2a6f4a; --ex-accent-soft: #e6f0ea; --ex-line: #dcdcdc; }
 .explorer [hidden] { display: none !important; }
+.explorer code { font-size: 0.9em; }
 
 .ex-status { margin: 0.5em 0 1em; color: #555; font-style: italic; }
 .ex-error, .ex-error-box { color: #8a1c1c; }
@@ -11,68 +12,172 @@
 }
 .ex-meta { color: #666; font-size: 0.9em; }
 
-.ex-layout { display: flex; gap: 1.2em; align-items: flex-start; }
-.ex-sidebar { flex: 0 0 240px; position: sticky; top: 0.5em; max-height: 90vh; overflow-y: auto; }
-.ex-sidebar input { width: 100%; box-sizing: border-box; padding: 0.35em; margin-bottom: 0.5em; }
-.ex-table-list { list-style: none; margin: 0; padding: 0; }
-.ex-table-list li { padding: 0.25em 0.3em; border-radius: 3px; }
-.ex-table-list li .ex-meta { display: block; font-size: 0.8em; }
-.ex-table-link { word-break: break-word; }
-.ex-table-link.active { font-weight: bold; }
-.ex-table-list li:has(.active) { background: rgba(67, 141, 88, 0.15); }
-
+/* Layout */
+.ex-layout { display: flex; gap: 1.4em; align-items: flex-start; }
 .ex-main { flex: 1 1 auto; min-width: 0; }
+
+/* Sidebar: tables grouped by topic */
+.ex-sidebar { flex: 0 0 250px; position: sticky; top: 0.5em; max-height: calc(100vh - 1em); overflow-y: auto; }
+.ex-sidebar input { width: 100%; box-sizing: border-box; padding: 0.4em; margin-bottom: 0.4em; }
+.ex-table-list, .ex-table-list ul { list-style: none; margin: 0; padding: 0; }
+.ex-group { margin: 0.6em 0 0.2em; }
+.ex-group-title {
+  font-size: 0.75em; text-transform: uppercase; letter-spacing: 0.05em; color: #666;
+  border-bottom: 1px solid var(--ex-line); padding-bottom: 0.15em; margin-bottom: 0.2em;
+}
+.ex-table-list li li { padding: 0.2em 0.35em; border-radius: 3px; line-height: 1.25; }
+.ex-table-list li li .ex-meta { display: block; font-size: 0.75em; word-break: break-all; }
+.ex-table-link { font-size: 0.92em; }
+.ex-table-link.active { font-weight: bold; color: var(--ex-accent); }
+.ex-table-list li li:has(.active) { background: var(--ex-accent-soft); }
+
+/* Tabs */
 .ex-tabs { display: flex; gap: 0.3em; border-bottom: 1px solid #ccc; margin-bottom: 0.8em; }
 .ex-tab {
   background: none; border: 1px solid transparent; border-bottom: none; padding: 0.4em 1em;
-  cursor: pointer; font: inherit; border-radius: 4px 4px 0 0; margin-bottom: -1px;
+  cursor: pointer; font: inherit; border-radius: 4px 4px 0 0; margin-bottom: -1px; color: #444;
 }
-.ex-tab.active { border-color: #ccc; background: #fff; font-weight: bold; }
+.ex-tab.active { border-color: #ccc; background: #fff; font-weight: bold; color: #222; }
 
-.ex-desc { max-width: 60em; }
+/* Browse header */
+.explorer h2.ex-title { margin: 0.2em 0 0; }
+.ex-subtitle { margin: 0.1em 0 0.5em; color: #666; }
+.ex-desc { max-width: 60em; margin: 0.4em 0; }
+.ex-links { display: flex; flex-wrap: wrap; gap: 0.4em 1.2em; align-items: baseline; margin: 0.4em 0 0.8em; font-size: 0.92em; }
+
+/* Forms and toolbars */
 .ex-filter-form, .ex-toolbar { display: flex; flex-wrap: wrap; gap: 0.4em; align-items: center; margin: 0.6em 0; }
-.ex-filter-form select, .ex-filter-form input, .ex-toolbar select { padding: 0.3em; max-width: 18em; }
+.ex-filter-form select, .ex-filter-form input, .ex-toolbar select { padding: 0.3em; max-width: 16em; font-size: 0.9em; }
 .ex-spacer { flex: 1 1 auto; }
 .explorer .button { padding: 0.3em 0.8em; font-size: 0.9em; cursor: pointer; }
+.ex-toolbar .button { padding: 0.25em 0.6em; font-size: 0.85em; }
+.explorer .button.ex-small { padding: 0.1em 0.6em; font-size: 0.8em; }
 .explorer .button:disabled { opacity: 0.5; cursor: default; }
 
 .ex-chips { display: flex; flex-wrap: wrap; gap: 0.4em; margin: 0.4em 0; }
 .ex-chip {
-  background: #eef5f0; border: 1px solid #b8d4c0; border-radius: 12px; padding: 0.15em 0.3em 0.15em 0.7em;
+  background: var(--ex-accent-soft); border: 1px solid #b8d4c0; border-radius: 12px; padding: 0.15em 0.3em 0.15em 0.7em;
   font-family: monospace; font-size: 0.85em;
 }
+.ex-chip.ex-chip-hidden { background: #f3f3f3; border-color: #d0d0d0; font-family: inherit; }
 .ex-chip button { background: none; border: none; cursor: pointer; font-size: 1.1em; line-height: 1; padding: 0 0.3em; }
 
-.ex-facet { background: #f7f7f7; border: 1px solid #ddd; border-radius: 4px; padding: 0.5em 0.8em; margin: 0.5em 0; }
-.ex-facet-title { font-size: 0.9em; margin-bottom: 0.3em; }
-.ex-facet ul { list-style: none; margin: 0; padding: 0; columns: 2 18em; }
+/* Boxes: facets, column summary, map, chart */
+.ex-box { background: #fafafa; border: 1px solid var(--ex-line); border-radius: 4px; padding: 0.5em 0.8em 0.7em; margin: 0.5em 0; }
+.ex-box p { margin: 0.2em 0 0.4em; }
+.ex-panel-head { display: flex; align-items: center; gap: 0.6em; margin-bottom: 0.4em; }
+.ex-facet-title { font-size: 0.9em; font-weight: bold; flex: 1 1 auto; }
+.ex-close { background: none; border: none; font-size: 1.3em; line-height: 1; cursor: pointer; color: #666; padding: 0 0.2em; }
+.ex-close:hover { color: #000; }
+
+.ex-bars { list-style: none; margin: 0; padding: 0; }
+.ex-bars li { display: grid; grid-template-columns: minmax(8em, 22em) minmax(4em, 1fr) auto; gap: 0.6em; align-items: center; padding: 0.1em 0; }
 .ex-facet-value {
   background: none; border: none; padding: 0; cursor: pointer; color: #1a5fa8; text-decoration: underline;
-  font: inherit; text-align: left;
+  font: inherit; font-size: 0.9em; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+.ex-bar-track { display: block; height: 0.7em; background: #ececec; border-radius: 2px; }
+.ex-bar { display: block; height: 100%; background: var(--ex-accent); opacity: 0.6; border-radius: 2px; }
+.ex-count { text-align: right; font-variant-numeric: tabular-nums; }
 
-.ex-grid { overflow-x: auto; max-height: 70vh; overflow-y: auto; border: 1px solid #ddd; border-radius: 4px; }
+.ex-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(8em, 1fr)); gap: 0.4em 1em; margin: 0 0 0.6em; }
+.ex-stats dt { font-size: 0.75em; color: #666; text-transform: uppercase; letter-spacing: 0.04em; margin: 0; }
+.explorer .ex-stats dd { margin: 0.1em 0 0; font-style: normal; font-variant-numeric: tabular-nums; }
+.ex-hist-wrap { max-width: 40em; }
+.ex-hist { display: flex; align-items: flex-end; gap: 2px; height: 80px; border-bottom: 1px solid #999; }
+.ex-hist-bar { flex: 1 1 0; background: var(--ex-accent); opacity: 0.65; min-width: 2px; }
+.ex-hist-bar:hover { opacity: 1; }
+.ex-hist-axis { display: flex; justify-content: space-between; font-size: 0.8em; }
+
+.ex-chart { width: 100%; height: 380px; }
+.ex-chart.ex-map { height: 480px; }
+
+/* Column menu */
+.ex-menu {
+  position: absolute; z-index: 50; background: #fff; border: 1px solid #bbb; border-radius: 4px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.15); padding: 0.25em 0; min-width: 12em; font-size: 0.9em;
+}
+.ex-menu button {
+  display: block; width: 100%; text-align: left; background: none; border: none; padding: 0.35em 1em;
+  font: inherit; cursor: pointer; color: #222;
+}
+.ex-menu button:hover:not([disabled]), .ex-menu button:focus { background: var(--ex-accent-soft); outline: none; }
+.ex-menu button[disabled] { color: #aaa; cursor: default; }
+
+/* Grid. The site theme styles every table, th and td (dark serif headers, grey
+   cells), so these rules reset all of that inside the Explorer. */
+.ex-grid-wrap { position: relative; }
+.ex-grid-wrap::before, .ex-grid-wrap::after {
+  content: ''; position: absolute; top: 1px; bottom: 1px; width: 24px; pointer-events: none; z-index: 2;
+  opacity: 0; transition: opacity 0.15s;
+}
+.ex-grid-wrap::before { left: 1px; background: linear-gradient(to right, rgba(0, 0, 0, 0.14), transparent); }
+.ex-grid-wrap::after { right: 1px; background: linear-gradient(to left, rgba(0, 0, 0, 0.14), transparent); }
+.ex-grid-wrap.ex-more-left::before, .ex-grid-wrap.ex-more-right::after { opacity: 1; }
+
+.ex-grid { overflow: auto; max-height: 70vh; border: 1px solid var(--ex-line); border-radius: 4px; background: #fff; }
 .ex-grid:empty { display: none; }
 .ex-loading { opacity: 0.5; transition: opacity 0.2s; }
-.ex-table { border-collapse: collapse; font-size: 0.85em; width: max-content; min-width: 100%; }
-.ex-table th, .ex-table td {
-  border-bottom: 1px solid #eee; padding: 0.3em 0.6em; text-align: left; vertical-align: top;
-  max-width: 28em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+.explorer table.ex-table {
+  border-collapse: separate; border-spacing: 0; border: none; margin: 0;
+  font-size: 0.85em; width: max-content; min-width: 100%; text-align: left;
 }
-.ex-table th { position: sticky; top: 0; background: #f2f2f2; z-index: 1; }
-.ex-table td.ex-num { text-align: right; font-variant-numeric: tabular-nums; }
-.ex-table td.ex-null::after { content: 'null'; color: #bbb; font-style: italic; }
-.ex-table tbody tr:hover { background: #fafafa; }
-.ex-sort { background: none; border: none; padding: 0; font: inherit; font-weight: bold; cursor: pointer; }
+.explorer .ex-table th, .explorer .ex-table td {
+  font-family: inherit; color: #222; background: #fff; border-bottom: 1px solid #eee;
+  padding: 0.3em 0.7em; text-align: left; vertical-align: top;
+  max-width: 24em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.explorer .ex-table th {
+  position: sticky; top: 0; z-index: 1; background: #f3f5f4; font-size: 1em; font-weight: bold;
+  border-bottom: 1px solid #ccc; padding: 0;
+}
+.explorer .ex-table thead th:not(:has(button)) { padding: 0.35em 0.7em; }
+.explorer .ex-table .ex-num { text-align: right; font-variant-numeric: tabular-nums; }
+.explorer .ex-table td.ex-null::after { content: 'null'; color: #bbb; font-style: italic; }
+.explorer .ex-table tbody tr { cursor: pointer; }
+.explorer .ex-table tbody tr:nth-child(even) td { background: #fbfbfb; }
+.explorer .ex-table tbody tr:hover td, .explorer .ex-table tbody tr:focus td { background: var(--ex-accent-soft); }
+.explorer .ex-table tbody tr:focus { outline: none; }
+.ex-col-btn {
+  display: block; width: 100%; background: none; border: none; padding: 0.35em 0.7em; font: inherit; font-weight: bold;
+  color: inherit; cursor: pointer; text-align: inherit; white-space: nowrap;
+}
+.ex-col-btn:hover, .ex-col-btn:focus { background: #e3ebe6; }
+.ex-caret { color: #888; font-weight: normal; margin-left: 0.35em; font-size: 0.85em; }
 
+/* Row details */
+.ex-dialog {
+  border: 1px solid #bbb; border-radius: 6px; padding: 0.8em 1em; max-width: min(48em, 92vw); width: 100%;
+  max-height: 85vh; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.25);
+}
+.ex-dialog::backdrop { background: rgba(0, 0, 0, 0.3); }
+.ex-row-fields { display: grid; grid-template-columns: minmax(8em, max-content) 1fr; gap: 0.3em 1em; margin: 0; font-size: 0.9em; }
+.ex-row-fields dt { font-weight: bold; color: #444; word-break: break-word; }
+.explorer .ex-row-fields dd { margin: 0; font-style: normal; white-space: pre-wrap; word-break: break-word; }
+.ex-row-fields dd.ex-null::after { content: 'null'; color: #bbb; font-style: italic; }
+
+/* SQL editor */
 #ex-sql-input {
   width: 100%; box-sizing: border-box; font-family: monospace; font-size: 0.95em;
   padding: 0.5em; border: 1px solid #ccc; border-radius: 4px; tab-size: 2;
 }
+.ex-editor { border: 1px solid #ccc; border-radius: 4px; background: #fff; font-size: 0.95em; }
+.ex-editor.cm-focused { outline: 2px solid rgba(42, 111, 74, 0.35); }
+.ex-editor .cm-scroller { min-height: 9em; max-height: 28em; font-family: monospace; }
+.ex-editor .cm-content, .ex-editor .cm-gutter { min-height: 9em; }
+
+.ex-schema { margin: 0.2em 0 0.6em; font-size: 0.9em; }
+.ex-schema > summary { cursor: pointer; }
+#ex-schema-list { max-height: 18em; overflow-y: auto; border: 1px solid var(--ex-line); border-radius: 4px; padding: 0.3em 0.6em; margin-top: 0.3em; background: #fff; }
+#ex-schema-list details > summary { cursor: pointer; }
+#ex-schema-list ul { list-style: none; margin: 0 0 0.3em 1.4em; padding: 0; columns: 2 16em; }
+.ex-insert { background: none; border: none; padding: 0; font-family: monospace; font-size: 0.95em; color: #1a5fa8; cursor: pointer; }
+.ex-insert:hover { text-decoration: underline; }
 
 @media (max-width: 760px) {
   .ex-layout { flex-direction: column; }
-  .ex-sidebar { position: static; flex: none; width: 100%; max-height: 14em; }
+  .ex-sidebar { position: static; flex: none; width: 100%; max-height: 16em; }
+  .ex-bars li { grid-template-columns: minmax(6em, 1fr) 4em auto; }
 }
 
 /* The Dinky theme fixes the page at 960px with a 650px content column. The

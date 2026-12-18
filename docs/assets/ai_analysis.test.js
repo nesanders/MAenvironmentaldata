@@ -167,3 +167,11 @@ test('loadSettings: keeps a valid saved model; default follows the provider', ()
     assert.strictEqual(ai.loadSettings().model, 'gpt-4o-mini');
   });
 });
+
+test('explorerLink opens the query in the Data Explorer', () => {
+  const ai = require('./ai_analysis.js');
+  const link = ai.explorerLink("SELECT * FROM t WHERE a = 'x & y'");
+  assert.ok(link.startsWith('data/sql_demo.html#sql='));
+  assert.strictEqual(new URLSearchParams(link.split('#')[1]).get('sql'), "SELECT * FROM t WHERE a = 'x & y'");
+  assert.ok(!/["<>]/.test(link));
+});

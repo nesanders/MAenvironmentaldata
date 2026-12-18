@@ -15,7 +15,9 @@ Queries run on your own computer with <a href="https://duckdb.org/docs/stable/cl
 each table is downloaded only when you first use it, and the data are refreshed weekly.
 To work offline, <a href="https://storage.googleapis.com/openamend-data/amend.db">download the full SQLite database</a>.</p>
 
-<div id="explorer" class="explorer" data-context-url="{{ site.url }}{{ site.baseurl }}/assets/db_semantic_context.txt">
+<div id="explorer" class="explorer"
+     data-context-url="{{ site.url }}{{ site.baseurl }}/assets/db_semantic_context.txt"
+     data-editor-url="{{ site.url }}{{ site.baseurl }}/assets/codemirror-sql.min.js">
   <p id="ex-status" class="ex-status" role="status" aria-live="polite">Starting…</p>
 
   <div class="ex-layout">
@@ -33,55 +35,88 @@ To work offline, <a href="https://storage.googleapis.com/openamend-data/amend.db
       <div id="ex-home">
         <p>Choose a table on the left to browse it, or open the <b>SQL</b> tab to write a query.
         Table names can be used directly in SQL, e.g. <code>SELECT * FROM MAEEADP_CSO LIMIT 10</code>.</p>
+        <p class="ex-meta">Tip: click a column heading to sort, filter, summarize or hide that column, and click a row to see all of its values.</p>
       </div>
 
       <div id="ex-browse" hidden>
-        <h2 id="ex-browse-title"></h2>
+        <h2 id="ex-browse-title" class="ex-title"></h2>
+        <p class="ex-subtitle"><code id="ex-browse-name"></code></p>
         <p id="ex-browse-desc" class="ex-desc"></p>
-        <p id="ex-browse-file" class="ex-meta"></p>
+        <p id="ex-browse-links" class="ex-links"></p>
 
         <form id="ex-filter-form" class="ex-filter-form">
-          <label>Filter
-            <select id="ex-filter-col" aria-label="Column"></select>
-          </label>
+          <label for="ex-filter-col">Filter</label>
+          <select id="ex-filter-col" aria-label="Column"></select>
           <select id="ex-filter-op" aria-label="Condition"></select>
           <input id="ex-filter-value" type="text" placeholder="value" aria-label="Value">
           <button type="submit" class="button">Add filter</button>
-          <select id="ex-facet-col" aria-label="Show most common values"></select>
+          <select id="ex-facet-col" aria-label="Show the most common values of a column"></select>
         </form>
         <div id="ex-chips" class="ex-chips" hidden></div>
-        <div id="ex-facet" class="ex-facet" hidden></div>
+        <div id="ex-facet" class="ex-box" hidden></div>
 
         <div class="ex-toolbar">
           <span id="ex-pager-info" class="ex-meta"></span>
           <button type="button" id="ex-prev" class="button">‹ Previous</button>
           <button type="button" id="ex-next" class="button">Next ›</button>
           <span class="ex-spacer"></span>
+          <button type="button" id="ex-map-btn" class="button" hidden>Map</button>
           <button type="button" id="ex-browse-sql" class="button">Edit as SQL</button>
           <button type="button" id="ex-browse-csv" class="button">Download CSV</button>
           <button type="button" id="ex-copy-link" class="button">Copy link</button>
         </div>
+        <div id="ex-panel" class="ex-box" hidden></div>
         <div id="ex-browse-error" class="ex-error-box" hidden></div>
-        <div id="ex-grid" class="ex-grid"></div>
+        <div class="ex-grid-wrap"><div id="ex-grid" class="ex-grid"></div></div>
       </div>
 
       <div id="ex-sql" hidden>
         <form id="ex-sql-form">
-          <label for="ex-sql-input" class="ex-meta">SQL (DuckDB dialect). Run with Ctrl+Enter.</label>
+          <label for="ex-sql-input" class="ex-meta">SQL (<a href="https://duckdb.org/docs/stable/sql/introduction">DuckDB dialect</a>).
+            Run with Ctrl+Enter (⌘+Enter on a Mac); press Ctrl+Space for suggestions.</label>
           <textarea id="ex-sql-input" rows="9" spellcheck="false">SELECT * FROM MAEEADP_CSO LIMIT 10</textarea>
           <div class="ex-toolbar">
             <button type="submit" class="button">Run</button>
             <select id="ex-examples" aria-label="Example queries"><option value="">Example queries…</option></select>
+            <select id="ex-history" aria-label="Recent queries" hidden></select>
             <span class="ex-spacer"></span>
+            <button type="button" id="ex-chart-btn" class="button" disabled>Chart</button>
             <button type="button" id="ex-sql-csv" class="button" disabled>Download CSV</button>
           </div>
         </form>
+        <details id="ex-schema" class="ex-schema">
+          <summary>Tables and columns <span class="ex-meta">(click a name to insert it)</span></summary>
+          <div id="ex-schema-list"></div>
+        </details>
         <p id="ex-sql-info" class="ex-meta"></p>
         <div id="ex-sql-error" class="ex-error-box" hidden></div>
-        <div id="ex-sql-result" class="ex-grid"></div>
+        <div id="ex-sql-chart-panel" class="ex-box" hidden>
+          <div class="ex-toolbar">
+            <label>Chart type
+              <select id="ex-chart-kind">
+                <option value="auto">automatic</option>
+                <option value="line">line</option>
+                <option value="bar">bar</option>
+                <option value="scatter">scatter</option>
+                <option value="map">map</option>
+              </select>
+            </label>
+            <label>x axis <select id="ex-chart-x"></select></label>
+          </div>
+          <div id="ex-sql-chart" class="ex-chart"></div>
+        </div>
+        <div class="ex-grid-wrap"><div id="ex-sql-result" class="ex-grid"></div></div>
       </div>
     </div>
   </div>
+
+  <dialog id="ex-row-dialog" class="ex-dialog" aria-label="Row details">
+    <div class="ex-panel-head">
+      <span class="ex-facet-title">Row details</span>
+      <button type="button" id="ex-row-close" class="ex-close" aria-label="Close" title="Close">×</button>
+    </div>
+    <dl id="ex-row-fields" class="ex-row-fields"></dl>
+  </dialog>
 </div>
 
 <script src="{{ site.url }}{{ site.baseurl }}/assets/explorer.js"></script>

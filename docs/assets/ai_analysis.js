@@ -37,7 +37,7 @@ const MAX_SELECTED_TABLES = 6;
 // Build marker — bump when changing this file so a loaded page can be identified
 // (logged to console and shown next to the DB-status line). Lets you confirm the
 // browser is running the current JS rather than a cached/older build.
-const AI_BUILD = 'table-selection · 2026-12-17';
+const AI_BUILD = 'explorer-links · 2026-12-18';
 
 // Normalize model-generated SQL before execution. Currently quotes the reserved
 // word "index" (a pandas artifact column) when it appears outside string
@@ -1424,6 +1424,8 @@ async function createArtifact(question, sql, queryResults, chartSpec, answerText
     '  <div class="ai-answer-text">' + escapeHTML(answerText || '') + '</div>',
     '  <div class="ai-sql-section">',
     '    <button class="ai-sql-toggle">Show SQL ▼</button>',
+    '    <a class="ai-explorer-link" target="_blank" rel="noopener" href="' + escapeHTML(explorerLink(sql)) + '"' +
+    ' title="Open this query in the Data Explorer to edit and re-run it. The Explorer uses DuckDB, so a few SQLite-only functions may need changing.">Open in Explorer ↗</a>',
     '    <pre class="ai-sql-block" style="display:none">' + escapeHTML(sql) + '</pre>',
     '  </div>',
     '  <div class="ai-data-section">',
@@ -1852,6 +1854,11 @@ async function handleSubmit() {
   }
 }
 
+// Link to this query in the Data Explorer (docs/data/sql_demo.html), which reads #sql=<query>.
+function explorerLink(sql) {
+  return 'data/sql_demo.html#' + new URLSearchParams({ sql: String(sql || '') }).toString();
+}
+
 if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded', function() {
   console.log('[AMEND AI] build: ' + AI_BUILD);
   initWorker();
@@ -1873,6 +1880,14 @@ if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded
 
   var submitBtn = document.getElementById('ai-submit');
   var questionEl = document.getElementById('ai-question');
+
+  // ?q=... (e.g. from the Data Explorer's "Ask AI about this table") fills in the question.
+  var preset = new URLSearchParams(location.search).get('q');
+  if (preset) {
+    questionEl.value = preset.slice(0, 500);
+    questionEl.focus();
+    questionEl.setSelectionRange(questionEl.value.length, questionEl.value.length);
+  }
 
   submitBtn.addEventListener('click', handleSubmit);
   questionEl.addEventListener('keydown', function(e) {
@@ -1898,6 +1913,7 @@ if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded
 // `node --test`. No effect in the browser (module is undefined there).
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
+    explorerLink: explorerLink,
     parseJSON: parseJSON,
     extractFirstJSONObject: extractFirstJSONObject,
     normalizeGeneratedSql: normalizeGeneratedSql,
