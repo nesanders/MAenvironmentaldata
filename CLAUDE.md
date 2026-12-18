@@ -235,6 +235,21 @@ The LLM receives `docs/assets/db_semantic_context.txt` instead of bare `CREATE T
 
 **Semantic evals** (`tests/test_semantic_evals.py`, job "Semantic evals" in `tests.yml`) run only on pull requests touching the semantic context, eval fixtures, `generate_semantic_context.py`, or `docs/assets/ai_analysis.js`. Each run posts a PR comment and uploads `summary.json` as a workflow artifact (`eval-summary-pr<N>-run<id>`, 90-day retention). Generated SQL runs in DuckDB (pinned `duckdb==1.4.3`, the version the page runs) over the published Parquet files, downloaded at session start; set `AMEND_PARQUET_DIR` to a folder with `manifest.json` and the files to use a local copy.
 
+Groq's free tier allows ~200k tokens a day per model, and a full run uses most of that, so the runner (`tests/semantic_evals_lib.py` holds the shared logic) is built to survive quota:
+- A rate-limited case is skipped as **not tested** (a `::warning::` annotation and a ⚠️ PR comment list them), not failed; thresholds count tested cases only.
+- **Passing results are cached** in `tests/eval_results/cache.json`, kept between runs by `actions/cache`, and keyed on the case, its context, the prompts, both models and the DuckDB version. A re-run of the job only sends the cases that failed or weren't tested. `EVAL_NO_CACHE=1` ignores the cache; bump `CACHE_VERSION` when the prompts or checks change meaning.
+- The **judge** runs on `JUDGE_MODEL` (default `openai/gpt-oss-20b` on Groq, which has its own quota; falls back to the main model if unavailable) and sees only the case's table sections, not the preamble.
+- `EVAL_BASE_URL` points the runner at another OpenAI-compatible endpoint (used to test it against a fake server).
+
+**Running the evals locally with Claude subagents** (no API key needed; `tests/eval_harness.py`):
+1. `python tests/eval_harness.py prepare [--cases a,b]` writes `tests/eval_work/<case>/generate.md` (gitignored) and prints one subagent prompt per case.
+2. Spawn one subagent per case (Agent tool, e.g. `model: haiku`) with the printed prompt: "Read the file …/generate.md and do exactly what it says. Do not read any other file, search the repository, or run commands." Each writes `answer.md`. Separate subagents keep cases independent.
+3. `python tests/eval_harness.py check` runs the SQL in DuckDB (set `AMEND_PARQUET_DIR`, or it downloads ~41 MB), applies the hard checks and writes `judge.md` per case.
+4. One subagent (e.g. `model: sonnet`) answers every `judge.md`, writing `judge.json`.
+5. `python tests/eval_harness.py report --model "claude haiku subagents" --judge-model "claude sonnet subagent"` prints the same markdown as the PR comment and exits 1 on a threshold failure.
+
+This tests the context with Claude rather than the page's default model, so it's evidence that the context is clear, not proof that gpt-oss-120b will get every case right. Use it when Groq's quota blocks CI, or before pushing context changes.
+
 To regenerate manually:
 ```bash
 cd get_data
