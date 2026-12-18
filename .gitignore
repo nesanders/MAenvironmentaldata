@@ -139,3 +139,7 @@ get_data/MEMO_lobbying_rescrape_for_site.md
 
 # Parquet export written by get_data/assemble_db.py (uploaded to GCS, not committed)
 get_data/parquet/
+
+# Semantic eval outputs (summary and cache of passing results)
+tests/eval_results/*.json
+tests/eval_work/

@@ -8,6 +8,7 @@ on:
       - 'tests/eval_fixtures.yaml'
       - 'get_data/generate_semantic_context.py'
       - 'tests/test_semantic_evals.py'
+      - 'tests/semantic_evals_lib.py'
       - 'docs/assets/ai_analysis.js'
 
 permissions:
@@ -81,14 +82,32 @@ jobs:
         # The Parquet tables are downloaded by the test session itself.
         run: pip install pytest pyyaml duckdb==1.4.3
 
+      # Passing results from earlier runs of this PR (or of main), keyed on everything
+      # that produced them, so a re-run only spends LLM quota on the rest.
+      - name: Restore eval cache
+        uses: actions/cache/restore@v4
+        with:
+          path: tests/eval_results/cache.json
+          key: semantic-evals-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: semantic-evals-
+
       - name: Run semantic evals
         # Needs a GROQ_API_KEY or OPENAI_API_KEY repository secret; without one
         # every case is skipped. (GitHub Models no longer serves inference.)
+        # A rate-limited case is skipped as "not tested", not failed.
         env:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           EVAL_MODEL: ${{ vars.EVAL_MODEL }}
-        run: pytest tests/test_semantic_evals.py -v --tb=short
+          JUDGE_MODEL: ${{ vars.JUDGE_MODEL }}
+        run: pytest tests/test_semantic_evals.py -v --tb=short -rs
+
+      - name: Save eval cache
+        if: always() && hashFiles('tests/eval_results/cache.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: tests/eval_results/cache.json
+          key: semantic-evals-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Post eval summary as PR comment
         if: always()

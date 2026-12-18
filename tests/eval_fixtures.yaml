@@ -2,9 +2,10 @@
 #
 # Each entry is a natural-language question plus assertions. The eval runner:
 #   1. Sends the question + targeted context (preamble + relevant table schemas)
-#      to gpt-4o-mini for SQL generation
-#   2. Executes the generated SQL against AMEND.db
-#   3. Sends SQL + rubric to a second gpt-4o-mini call for quality scoring
+#      to the eval model for SQL generation (CI: Groq/OpenAI; locally: Claude
+#      subagents via tests/eval_harness.py)
+#   2. Runs the generated SQL in DuckDB over the Parquet export
+#   3. Sends SQL + rubric + the relevant table schemas to a judge model for scoring
 #
 # Fields:
 #   id                       unique identifier
