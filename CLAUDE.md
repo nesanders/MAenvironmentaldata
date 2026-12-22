@@ -36,14 +36,30 @@ All fetch scripts are run from `get_data/`:
 2. `get_budget_CTHRU.py` — MA Comptroller CTHRU Socrata API (FY2005–present) + cached MassBudget (FY2001–2004); no auth required
 3. `get_DEP_staff_SODA.py` — MA Comptroller payroll via SODA API (requires `SECRET_SODA_token`)
 4. `get_EEA_data_portal.py` — EEA portal tables (permit, facility, inspection, enforcement, drinkingWater)
-5. `get_eea_dp_cso.py` — EEA CSO discharge incidents (separate API endpoint)
+5. `get_eea_dp_cso.py` — EEA CSO discharge incidents (separate API endpoint; always a full fetch, ~20 requests)
 5.5. `get_ATTAINS_303d.py` — EPA 303(d) impaired waters from MassGIS shapefiles (biennial data; exits early if all cycles already cached)
-6. `validate_data.py` — schema + row-count checks; writes `docs/data/data_stats.yml`
+6. `validate_data.py` — schema + row-count checks; writes `docs/data/data_stats.yml`. Then `data_checks.py` — does the data make sense? (warnings only)
 7. `assemble_db.py` — builds `AMEND.db` SQLite, uploads to `gs://openamend-data/amend.db`, regenerates `docs/assets/db_semantic_context.txt`, and exports every table to Parquet (`export_parquet.py`, see below)
 
 Scripts that are **not** part of automated runs:
 - `get_SSAWages.py` — Attempts to fetch SSA Average Wage Index (currently blocked by ssa.gov 403). Cached CSV is used as fallback.
 - `get_DEP_staff.py`, `get_Census_*.py`, `transform_*.py` — run manually as needed
+
+### Where to catch bad data
+
+Source data goes wrong in different ways, and each layer can only see some of them:
+
+| Layer | Responsible for | Why there |
+|---|---|---|
+| Fetch scripts | **Completeness**: compare rows received with the source's own total and raise if short | Nothing downstream can recover a record that was never fetched |
+| `validate_data.py` | Structure: columns, empty columns, row-count drops. **Stops the run** | Publishing would replace good data with bad |
+| `data_checks.py` | Plausibility over time and between records: frozen sources, too few recent records, all-zero years, subtotals, new CSO outliers. **Warns only**, in one self-updating GitHub issue labeled `data-integrity` | Last week's data usually has the same problem, so blocking only makes the site staler |
+| `data_corrections.py` (called by `assemble_db.py`) | Documented fixes for values that can't be true (`dataCorrections` column keeps the original) | The DB is the one source for charts, Explorer, Ask AI and Parquet; CSVs stay as reported |
+| `data_checks.py --facts` | No `nan`/`inf` in `facts_*.yml`. **Stops the run** before the commit | These go straight into page text |
+
+Don't put a filter for bad source values in a chart script, and don't "fix" values in a fetch script. The weekly PR is merged as soon as it is opened, so the Tests workflow does **not** run on weekly data: a check only protects the site if it is a step in `update-weekly.yml`.
+
+**Never fetch only "records newer than the newest one we have."** State records arrive weeks or months after their date. The EEA scripts did this from April to December 2026 and missed about 140,000 drinking-water results, 770 inspections and 730 verified CSO reports, which cut the 2026 CSO volume on the dashboard to about a third. Fetch in full where the table is small (everything but drinkingWater); otherwise refetch a long window and compare with the API's `TotalCount`.
 
 ## SODA credentials
 

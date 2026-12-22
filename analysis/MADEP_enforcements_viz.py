@@ -200,9 +200,12 @@ def generate_charts(engine, prefix=''):
 
 	## Output correlation level
 	from scipy.stats import pearsonr
-	pr = pearsonr(s_data_g.values, (f_data['DEPAdministration_inf'].loc[years]/1e6).values)
+	# The most recent years have no inflation-adjusted budget yet (no SSA wage index)
+	budget = (f_data['DEPAdministration_inf'].reindex(s_data_g.index)/1e6).dropna()
+	pr = pearsonr(s_data_g.loc[budget.index].values, budget.values)
 	with open(fact_file, 'a') as f:
 		f.write('cor_enforcement_funding: %0.0f'%(pr[0]*100)+'\n')
+		f.write('cor_enforcement_funding_last_year: %d'%budget.index.max()+'\n')
 
 
 	#############################

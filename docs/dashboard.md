@@ -47,10 +47,11 @@ Budget figures are inflation-adjusted to 2024 dollars using the SSA Average Wage
 as the number of years each employee appears in the combined dataset relative to 2004, the
 first year of records.
 
-MA Comptroller payroll data has a publication lag of approximately 15 months. Data is currently available through calendar year 2024; records for 2025 are expected to appear in the API in approximately early 2027.
+The MA Comptroller payroll data includes the current calendar year, which is incomplete until the year ends.
 
 The correlation between annual DEP headcount and total agency budget is
-{{ site.data.facts_DEPstaff.cor_staff_funding }}% (p={{ site.data.facts_DEPstaff.cor_staff_funding_p }}).
+{{ site.data.facts_DEPstaff.cor_staff_funding }}% (p={{ site.data.facts_DEPstaff.cor_staff_funding_p }}),
+counting years through {{ site.data.facts_DEPstaff.cor_staff_funding_last_year }}, the last with an inflation-adjusted budget.
 Note that the budget series uses reported administrative appropriations and may not capture
 all funding sources. See the <a href="{{ site.url }}{{ site.baseurl }}/2017/03/15/dep-staff-changes.html">2017 staffing post</a>
 for detailed caveats on data completeness and the merger of the two payroll sources.
@@ -88,7 +89,8 @@ Full analysis: [Changes in Enforcement by MA DEP Over Time]({{ site.url }}{{ sit
 Enforcement counts use EEA Data Portal records spanning 1996 to present. Routine administrative notices (Notice Of Non-Compliance, Field NONs, Boil Orders, and federal notices) are excluded—these are issued at high volume and do not reflect investigative or enforcement officer effort. Substantive enforcement actions counted include consent orders, unilateral orders, and penalty notices. Budget data comes from the MA Comptroller CTHRU API (FY2005–present) supplemented with cached MassBudget data (FY2001–FY2004), inflation-adjusted to 2024 dollars.
 
 The correlation between annual enforcement counts and agency budget is
-{{ site.data.facts_DEPenforce.cor_enforcement_funding }}%.
+{{ site.data.facts_DEPenforce.cor_enforcement_funding }}%, counting years through
+{{ site.data.facts_DEPenforce.cor_enforcement_funding_last_year }}, the last with an inflation-adjusted budget.
 Administrative Consent Orders with Penalties (ACOPs) are identified as a subset of consent orders;
 penalty amounts are estimated using bootstrap resampling with 90% confidence intervals.
 

@@ -22,6 +22,12 @@ The data from this portal has been archived on this site, last updated on **{{ s
 The CSO data is queried using a separate script and was last updated on **{{ site.data.ts_update_EEADP_CSO.updated | date: "%-d %B %Y %I:%M %P" }}**.
 Both datasets are refreshed automatically on a weekly basis.
 
+**Known gaps and corrections**
+
+* *Permits:* the portal's permit table has not changed since April 2026; its latest decision date is 8 April 2026. Permits issued since then are missing at the source.
+* *April to December 2026:* our weekly update missed records that reached the portal late, mostly drinking water results, inspections and verified CSO reports from that period. They were added in full in December 2026.
+* *Impossible CSO values:* the CSV files contain what operators reported. In the database, a volume of 999,999,999 gallons (a placeholder), rainfall above 20 inches and coordinates outside Massachusetts are left blank, and the `dataCorrections` column records the original value.
+
 ## Download archive
 
 In addition to including them in them in the integrated {{ site.data.site_config.site_abbrev }} Database, we provide our archives of each of these data assets in CSV format:
