@@ -1,101 +1,101 @@
 ,entity_name,year,expense_type,date,payee,description,amount,entity_name_norm
 0,Grant Associates,2005,additional,1/1 to 6/30,1/1 to 6/30,Boston View Corporation Office and parking,5175.0,GRANT ASSOCIATES
 1,Grant Associates,2005,additional,1/1 to 6/30,1/1 to 6/30,Verizon NSTAR utilites,590.0,GRANT ASSOCIATES
-2,Grant Associates,2005,additional,,,Total amount,5765.0,GRANT ASSOCIATES
-3,Eric Bourassa,2005,operating,7/1/2005-12/31/2005,Verizon,"Telephone, cell phone, handheld",30.0,ERIC BOURASSA
-4,Eric Bourassa,2005,operating,7/1/2005-12/31/2005,US Postal SErvice,"Postage, shipping, delivery",15.0,ERIC BOURASSA
-5,Eric Bourassa,2005,operating,,,Total operating expenses,45.0,ERIC BOURASSA
-6,Evan Feinman,2005,operating,7/1/2005-12/31/2005,copies and copy service,Printing expenses,30.0,EVAN FEINMAN
-7,Evan Feinman,2005,operating,7/1/2005-12/31/2005,us postal service,"Postage, shipping, delivery",5.0,EVAN FEINMAN
-8,Evan Feinman,2005,operating,7/1/2005-12/31/2005,verizon and covad,"Telephone, cell phone, handheld",20.0,EVAN FEINMAN
-9,Evan Feinman,2005,operating,,,Total operating expenses,55.0,EVAN FEINMAN
-10,Fort Hill Advisors,2005,operating,12/31/2005,Cingular,"Telephone, cell phone, handheld",210.0,FORT HILL ADVISORS
-11,Fort Hill Advisors,2005,operating,12/31/2005,Cingular,"Telephone, cell phone, handheld",275.0,FORT HILL ADVISORS
-12,Fort Hill Advisors,2005,operating,,,Total operating expenses,485.0,FORT HILL ADVISORS
-13,Fort Hill Advisors,2005,additional,12/31/2005,12/31/2005,AT&T Internet,360.0,FORT HILL ADVISORS
-14,Robert A Rio,2005,meals_entertainment_travel,2/16/05,Travel,Robert A. Rio (A.I.M.),271.25,ROBERT A RIO
-15,Robert A Rio,2005,meals_entertainment_travel,,,,271.25,ROBERT A RIO
-16,Katherine Barry Maselli,2005,operating,1/1/2005-6/30/2005,Verizon,"Telephone, cell phone, handheld",250.0,KATHERINE BARRY MASELLI
-17,Katherine Barry Maselli,2005,operating,1/1/2005-6/30/2005,FedEx,"Postage, shipping, delivery",50.0,KATHERINE BARRY MASELLI
-18,Katherine Barry Maselli,2005,operating,1/1/2005-6/30/2005,AT&T/Verizon,"Telephone, cell phone, handheld",600.0,KATHERINE BARRY MASELLI
-19,Katherine Barry Maselli,2005,operating,,,Total operating expenses,900.0,KATHERINE BARRY MASELLI
-20,Katherine Barry Maselli,2005,meals_entertainment_travel,1/1/2005-6/30/2005,Travel,Boston Common Garage and Others,1200.0,KATHERINE BARRY MASELLI
-21,Katherine Barry Maselli,2005,additional,1/1/2005,6/30/2005,RCN Cable High Speed Cable/High Speed Internet,100.0,KATHERINE BARRY MASELLI
-22,Katherine Barry Maselli,2005,additional,1/1/2005,6/30/2005,Martin Reilly Office Space Rental,5000.0,KATHERINE BARRY MASELLI
-23,Katherine Barry Maselli,2005,additional,1/1/2005,6/30/2005,Kinkos Copies,50.0,KATHERINE BARRY MASELLI
-24,Katherine Barry Maselli,2005,additional,,,Total amount,5150.0,KATHERINE BARRY MASELLI
-25,Katherine D. Keough,2005,additional,7/1/05,12/31/05,Katherine Keough parking,150.0,KATHERINE D KEOUGH
-26,Katherine D. Keough,2005,additional,,,Total amount,150.0,KATHERINE D KEOUGH
-27,Steven F Bradley,2005,meals_entertainment_travel,7/1/05 - 12/31/05,Meal,Steven F. Bradley,555.19,STEVEN F BRADLEY
-28,Steven F Bradley,2005,meals_entertainment_travel,7/1/05 - 12/31/05,Travel,Steven F. Bradley,7059.57,STEVEN F BRADLEY
-29,Steven F Bradley,2005,meals_entertainment_travel,,,,7614.76,STEVEN F BRADLEY
-30,Steven F Bradley,2005,additional,7/1/05,12/31/05,Steven F. Bradley Lodging,3300.0,STEVEN F BRADLEY
-31,Steven F Bradley,2005,additional,,,Total amount,3300.0,STEVEN F BRADLEY
-32,William L Barkas,2005,additional,07/01/05,12/31/05,Oxford Property Management Rent,336.51,WILLIAM L BARKAS
-33,William L Barkas,2005,additional,07/01/05,12/31/05,"Assorted Vendors Cell phones, phones, fax",398.03,WILLIAM L BARKAS
-34,William L Barkas,2005,additional,07/01/05,12/31/05,Mimi Watt Administrative Assistant,264.99,WILLIAM L BARKAS
-35,William L Barkas,2005,additional,,,Total amount,999.53,WILLIAM L BARKAS
-36,Robert C Finneran,2005,additional,3/3/2005,3/3/2005,MA Sec. of  State Lobbyist Registration Fee,109.0,ROBERT C FINNERAN
-37,Robert C Finneran,2005,additional,,,Total amount,109.0,ROBERT C FINNERAN
-38,Eric Bourassa,2005,operating,1/1/05-7/1/05,Verizon,"Telephone, cell phone, handheld",300.0,ERIC BOURASSA
-39,Eric Bourassa,2005,operating,1/1/05-7/1/05,Postmaster,"Postage, shipping, delivery",250.0,ERIC BOURASSA
-40,Eric Bourassa,2005,operating,,,Total operating expenses,550.0,ERIC BOURASSA
-41,Eric Bourassa,2005,additional,1/1/05,7/1/05,State House News Service New Publicatoin,1860.0,ERIC BOURASSA
-42,Eric Bourassa,2005,additional,7/1/2005,12/30/2005,insta trac internet service,315.0,ERIC BOURASSA
-43,Eric Bourassa,2005,additional,,,Total amount,2175.0,ERIC BOURASSA
-44,Tevnan & Tevnan LLP,2005,operating,1/1/05 - 6/30/05,"Various telecom suppliers (Verizon, Conversent Communications, etc.)","Telephone, cell phone, handheld",8511.0,TEVNAN AND TEVNAN
-45,Tevnan & Tevnan LLP,2005,operating,,,Total operating expenses,8511.0,TEVNAN AND TEVNAN
-46,Tevnan & Tevnan LLP,2005,additional,1/1/05,6/30/05,Support staff Staff,39382.0,TEVNAN AND TEVNAN
-47,Tevnan & Tevnan LLP,2005,additional,3/16/05,6/30/05,InstaTrac Research,2050.0,TEVNAN AND TEVNAN
-48,Tevnan & Tevnan LLP,2005,additional,1/1/05,6/30/05,NSTAR Utilities,1080.0,TEVNAN AND TEVNAN
-49,Tevnan & Tevnan LLP,2005,additional,1/1/05,6/30/05,DirecTV Television,391.0,TEVNAN AND TEVNAN
-50,Tevnan & Tevnan LLP,2005,additional,1/1/05,6/30/05,Commonwealth of Mass. Lobbyist registration fees,3800.0,TEVNAN AND TEVNAN
-51,Tevnan & Tevnan LLP,2005,additional,1/1/05,6/30/05,Wainwright Bank Rent,22049.0,TEVNAN AND TEVNAN
-52,Tevnan & Tevnan LLP,2005,additional,1/1/05,6/30/05,State House News Service Research,714.0,TEVNAN AND TEVNAN
-53,Tevnan & Tevnan LLP,2005,additional,1/1/05,6/30/05,Cynthia A. Eid Consulting services,30000.0,TEVNAN AND TEVNAN
-54,Tevnan & Tevnan LLP,2005,additional,,,Total amount,99466.0,TEVNAN AND TEVNAN
-55,Capital Associates Inc.,2005,operating,7-1-05 to 12-31-05,Verizon Wireless,"Telephone, cell phone, handheld",750.0,CAPITAL ASSOCIATES
-56,Capital Associates Inc.,2005,operating,7-1--05 to 12-31-05,Veriizon,"Telephone, cell phone, handheld",600.0,CAPITAL ASSOCIATES
-57,Capital Associates Inc.,2005,operating,7-1-05 to 12-31-05,Avaya,"Telephone, cell phone, handheld",150.0,CAPITAL ASSOCIATES
-58,Capital Associates Inc.,2005,operating,,,Total operating expenses,1500.0,CAPITAL ASSOCIATES
-59,Capital Associates Inc.,2005,additional,7,1,44 School St. LLC office rent,1500.0,CAPITAL ASSOCIATES
-60,Capital Associates Inc.,2005,additional,7,1,N Star electric bill,150.0,CAPITAL ASSOCIATES
-61,Capital Associates Inc.,2005,additional,7,1,Province St. Garage parking,600.0,CAPITAL ASSOCIATES
-62,Capital Associates Inc.,2005,additional,,,Total amount,2250.0,CAPITAL ASSOCIATES
-63,Hub Strategies,2005,operating,3/13/05,us postmaster,"Postage, shipping, delivery",74.0,HUB STRATEGIES
-64,Hub Strategies,2005,operating,,,Total operating expenses,74.0,HUB STRATEGIES
-65,Deborah E Banda,2005,operating,7/27/05,Mass General Court & Secy of EOEA,"Postage, shipping, delivery",120.6,DEBORAH E BANDA
-66,Deborah E Banda,2005,operating,9/20/05,Mass General Court,"Postage, shipping, delivery",74.0,DEBORAH E BANDA
-67,Deborah E Banda,2005,operating,12/15/05,Mass General Court,"Postage, shipping, delivery",74.0,DEBORAH E BANDA
-68,Deborah E Banda,2005,operating,,,Total operating expenses,268.6,DEBORAH E BANDA
-69,Brian S. Hickey Associates,2005,additional,1/1/2005,6/30/2005,Park Realty Rent,27000.0,BRIAN S HICKEY
-70,Brian S. Hickey Associates,2005,additional,1/1/2005,6/30/2005,Verizon and Nextel Utilities,4200.0,BRIAN S HICKEY
-71,Brian S. Hickey Associates,2005,additional,1/1/2005,6/30/2005,ADP Payroll Payroll Expenses,600.0,BRIAN S HICKEY
-72,Brian S. Hickey Associates,2005,additional,1/1/2005,6/30/2005,Shanahan Associates Salary,7000.0,BRIAN S HICKEY
-73,Brian S. Hickey Associates,2005,additional,1/1/2005,6/30/2005,Various Office Expenditures/Supplies,12000.0,BRIAN S HICKEY
-74,Brian S. Hickey Associates,2005,additional,1/1/2005,6/30/2005,Northeast Business Trust Health,11400.0,BRIAN S HICKEY
-75,Brian S. Hickey Associates,2005,additional,1/1/2005,6/30/2005,Kate Piccolo Secretarial,18000.0,BRIAN S HICKEY
-76,Brian S. Hickey Associates,2005,additional,,,Total amount,80200.0,BRIAN S HICKEY
-77,Capital Associates Inc.,2005,operating,1/1/05-6/30/05,Verizon Wireless,"Telephone, cell phone, handheld",400.0,CAPITAL ASSOCIATES
-78,Capital Associates Inc.,2005,operating,1/1/05-6/30/05,Verizon,"Telephone, cell phone, handheld",360.0,CAPITAL ASSOCIATES
-79,Capital Associates Inc.,2005,operating,,,Total operating expenses,760.0,CAPITAL ASSOCIATES
-80,Capital Associates Inc.,2005,additional,1/1/05,6/30/05,"44 School St., LLC rent",1200.0,CAPITAL ASSOCIATES
-81,Capital Associates Inc.,2005,additional,1/1/05,6/30/05,NStar electricity,90.0,CAPITAL ASSOCIATES
-82,Capital Associates Inc.,2005,additional,1/1/05,6/30/05,Avaya telephone lease,60.0,CAPITAL ASSOCIATES
-83,Capital Associates Inc.,2005,additional,,,Total amount,1350.0,CAPITAL ASSOCIATES
-84,Quinn & Morris,2005,operating,1/1/05-6/30/05,US Postal Service,"Postage, shipping, delivery",1125.0,QUINN AND MORRIS
-85,Quinn & Morris,2005,operating,1/1/05-6/30/05,Broadview Network,"Telephone, cell phone, handheld",2340.0,QUINN AND MORRIS
-86,Quinn & Morris,2005,operating,1/1/05-6/30/05,Cingular,"Telephone, cell phone, handheld",1291.0,QUINN AND MORRIS
-87,Quinn & Morris,2005,operating,1/1/05-6/30/05,UPS,"Postage, shipping, delivery",130.0,QUINN AND MORRIS
-88,Quinn & Morris,2005,operating,,,Total operating expenses,4886.0,QUINN AND MORRIS
-89,Quinn & Morris,2005,additional,1/1/05,6/30/05,Flatly Company Rent,32650.0,QUINN AND MORRIS
-90,Quinn & Morris,2005,additional,1/1/05,6/30/05,NSTAR utilities,4200.0,QUINN AND MORRIS
-91,Quinn & Morris,2005,additional,,,Total amount,36850.0,QUINN AND MORRIS
-92,Deborah E Banda,2005,operating,5/6/05,Mass General Court members,"Postage, shipping, delivery",1158.0,DEBORAH E BANDA
-93,Deborah E Banda,2005,operating,4/20/05,Mass.General Court members,"Postage, shipping, delivery",59.2,DEBORAH E BANDA
-94,Deborah E Banda,2005,operating,4/20/2005,Mass.General Court members,Printing expenses,9.6,DEBORAH E BANDA
-95,Deborah E Banda,2005,operating,,,Total operating expenses,1226.8,DEBORAH E BANDA
-96,Dewey Square Group,2005,operating,7/1/2005-12/31/2005,Client- for copying/reproduction (apportioned),Printing expenses,200.0,DEWEY SQUARE GROUP
-97,Dewey Square Group,2005,operating,7/1/2005-12/31/2005,Client- for communication purposes (apportioned),"Telephone, cell phone, handheld",800.0,DEWEY SQUARE GROUP
-98,Dewey Square Group,2005,operating,7/1/2005-12/31/2005,Client- for delivery/courier services (apportioned),"Postage, shipping, delivery",180.0,DEWEY SQUARE GROUP
-99,Dewey Square Group,2005,operating,,,Total operating expenses,1180.0,DEWEY SQUARE GROUP
+2,Eric Bourassa,2005,operating,7/1/2005-12/31/2005,Verizon,"Telephone, cell phone, handheld",30.0,ERIC BOURASSA
+3,Eric Bourassa,2005,operating,7/1/2005-12/31/2005,US Postal SErvice,"Postage, shipping, delivery",15.0,ERIC BOURASSA
+4,Evan Feinman,2005,operating,7/1/2005-12/31/2005,copies and copy service,Printing expenses,30.0,EVAN FEINMAN
+5,Evan Feinman,2005,operating,7/1/2005-12/31/2005,us postal service,"Postage, shipping, delivery",5.0,EVAN FEINMAN
+6,Evan Feinman,2005,operating,7/1/2005-12/31/2005,verizon and covad,"Telephone, cell phone, handheld",20.0,EVAN FEINMAN
+7,Fort Hill Advisors,2005,operating,12/31/2005,Cingular,"Telephone, cell phone, handheld",210.0,FORT HILL ADVISORS
+8,Fort Hill Advisors,2005,operating,12/31/2005,Cingular,"Telephone, cell phone, handheld",275.0,FORT HILL ADVISORS
+9,Fort Hill Advisors,2005,additional,12/31/2005,12/31/2005,AT&T Internet,360.0,FORT HILL ADVISORS
+10,Robert A Rio,2005,meals_entertainment_travel,2/16/05,Travel,Robert A. Rio (A.I.M.),271.25,ROBERT A RIO
+11,Katherine Barry Maselli,2005,operating,1/1/2005-6/30/2005,Verizon,"Telephone, cell phone, handheld",250.0,KATHERINE BARRY MASELLI
+12,Katherine Barry Maselli,2005,operating,1/1/2005-6/30/2005,FedEx,"Postage, shipping, delivery",50.0,KATHERINE BARRY MASELLI
+13,Katherine Barry Maselli,2005,operating,1/1/2005-6/30/2005,AT&T/Verizon,"Telephone, cell phone, handheld",600.0,KATHERINE BARRY MASELLI
+14,Katherine Barry Maselli,2005,meals_entertainment_travel,1/1/2005-6/30/2005,Travel,Boston Common Garage and Others,1200.0,KATHERINE BARRY MASELLI
+15,Katherine Barry Maselli,2005,additional,1/1/2005,6/30/2005,RCN Cable High Speed Cable/High Speed Internet,100.0,KATHERINE BARRY MASELLI
+16,Katherine Barry Maselli,2005,additional,1/1/2005,6/30/2005,Martin Reilly Office Space Rental,5000.0,KATHERINE BARRY MASELLI
+17,Katherine Barry Maselli,2005,additional,1/1/2005,6/30/2005,Kinkos Copies,50.0,KATHERINE BARRY MASELLI
+18,Katherine D. Keough,2005,additional,7/1/05,12/31/05,Katherine Keough parking,150.0,KATHERINE D KEOUGH
+19,Steven F Bradley,2005,meals_entertainment_travel,7/1/05 - 12/31/05,Meal,Steven F. Bradley,555.19,STEVEN F BRADLEY
+20,Steven F Bradley,2005,meals_entertainment_travel,7/1/05 - 12/31/05,Travel,Steven F. Bradley,7059.57,STEVEN F BRADLEY
+21,Steven F Bradley,2005,additional,7/1/05,12/31/05,Steven F. Bradley Lodging,3300.0,STEVEN F BRADLEY
+22,William L Barkas,2005,additional,07/01/05,12/31/05,Oxford Property Management Rent,336.51,WILLIAM L BARKAS
+23,William L Barkas,2005,additional,07/01/05,12/31/05,"Assorted Vendors Cell phones, phones, fax",398.03,WILLIAM L BARKAS
+24,William L Barkas,2005,additional,07/01/05,12/31/05,Mimi Watt Administrative Assistant,264.99,WILLIAM L BARKAS
+25,Robert C Finneran,2005,additional,3/3/2005,3/3/2005,MA Sec. of  State Lobbyist Registration Fee,109.0,ROBERT C FINNERAN
+26,Eric Bourassa,2005,operating,1/1/05-7/1/05,Verizon,"Telephone, cell phone, handheld",300.0,ERIC BOURASSA
+27,Eric Bourassa,2005,operating,1/1/05-7/1/05,Postmaster,"Postage, shipping, delivery",250.0,ERIC BOURASSA
+28,Eric Bourassa,2005,additional,1/1/05,7/1/05,State House News Service New Publicatoin,1860.0,ERIC BOURASSA
+29,Eric Bourassa,2005,additional,7/1/2005,12/30/2005,insta trac internet service,315.0,ERIC BOURASSA
+30,Tevnan & Tevnan LLP,2005,operating,1/1/05 - 6/30/05,"Various telecom suppliers (Verizon, Conversent Communications, etc.)","Telephone, cell phone, handheld",8511.0,TEVNAN AND TEVNAN
+31,Tevnan & Tevnan LLP,2005,additional,1/1/05,6/30/05,Support staff Staff,39382.0,TEVNAN AND TEVNAN
+32,Tevnan & Tevnan LLP,2005,additional,3/16/05,6/30/05,InstaTrac Research,2050.0,TEVNAN AND TEVNAN
+33,Tevnan & Tevnan LLP,2005,additional,1/1/05,6/30/05,NSTAR Utilities,1080.0,TEVNAN AND TEVNAN
+34,Tevnan & Tevnan LLP,2005,additional,1/1/05,6/30/05,DirecTV Television,391.0,TEVNAN AND TEVNAN
+35,Tevnan & Tevnan LLP,2005,additional,1/1/05,6/30/05,Commonwealth of Mass. Lobbyist registration fees,3800.0,TEVNAN AND TEVNAN
+36,Tevnan & Tevnan LLP,2005,additional,1/1/05,6/30/05,Wainwright Bank Rent,22049.0,TEVNAN AND TEVNAN
+37,Tevnan & Tevnan LLP,2005,additional,1/1/05,6/30/05,State House News Service Research,714.0,TEVNAN AND TEVNAN
+38,Tevnan & Tevnan LLP,2005,additional,1/1/05,6/30/05,Cynthia A. Eid Consulting services,30000.0,TEVNAN AND TEVNAN
+39,Capital Associates Inc.,2005,operating,7-1-05 to 12-31-05,Verizon Wireless,"Telephone, cell phone, handheld",750.0,CAPITAL ASSOCIATES
+40,Capital Associates Inc.,2005,operating,7-1--05 to 12-31-05,Veriizon,"Telephone, cell phone, handheld",600.0,CAPITAL ASSOCIATES
+41,Capital Associates Inc.,2005,operating,7-1-05 to 12-31-05,Avaya,"Telephone, cell phone, handheld",150.0,CAPITAL ASSOCIATES
+42,Capital Associates Inc.,2005,additional,7,1,44 School St. LLC office rent,1500.0,CAPITAL ASSOCIATES
+43,Capital Associates Inc.,2005,additional,7,1,N Star electric bill,150.0,CAPITAL ASSOCIATES
+44,Capital Associates Inc.,2005,additional,7,1,Province St. Garage parking,600.0,CAPITAL ASSOCIATES
+45,Hub Strategies,2005,operating,3/13/05,us postmaster,"Postage, shipping, delivery",74.0,HUB STRATEGIES
+46,Deborah E Banda,2005,operating,7/27/05,Mass General Court & Secy of EOEA,"Postage, shipping, delivery",120.6,DEBORAH E BANDA
+47,Deborah E Banda,2005,operating,9/20/05,Mass General Court,"Postage, shipping, delivery",74.0,DEBORAH E BANDA
+48,Deborah E Banda,2005,operating,12/15/05,Mass General Court,"Postage, shipping, delivery",74.0,DEBORAH E BANDA
+49,Brian S. Hickey Associates,2005,additional,1/1/2005,6/30/2005,Park Realty Rent,27000.0,BRIAN S HICKEY
+50,Brian S. Hickey Associates,2005,additional,1/1/2005,6/30/2005,Verizon and Nextel Utilities,4200.0,BRIAN S HICKEY
+51,Brian S. Hickey Associates,2005,additional,1/1/2005,6/30/2005,ADP Payroll Payroll Expenses,600.0,BRIAN S HICKEY
+52,Brian S. Hickey Associates,2005,additional,1/1/2005,6/30/2005,Shanahan Associates Salary,7000.0,BRIAN S HICKEY
+53,Brian S. Hickey Associates,2005,additional,1/1/2005,6/30/2005,Various Office Expenditures/Supplies,12000.0,BRIAN S HICKEY
+54,Brian S. Hickey Associates,2005,additional,1/1/2005,6/30/2005,Northeast Business Trust Health,11400.0,BRIAN S HICKEY
+55,Brian S. Hickey Associates,2005,additional,1/1/2005,6/30/2005,Kate Piccolo Secretarial,18000.0,BRIAN S HICKEY
+56,Capital Associates Inc.,2005,operating,1/1/05-6/30/05,Verizon Wireless,"Telephone, cell phone, handheld",400.0,CAPITAL ASSOCIATES
+57,Capital Associates Inc.,2005,operating,1/1/05-6/30/05,Verizon,"Telephone, cell phone, handheld",360.0,CAPITAL ASSOCIATES
+58,Capital Associates Inc.,2005,additional,1/1/05,6/30/05,"44 School St., LLC rent",1200.0,CAPITAL ASSOCIATES
+59,Capital Associates Inc.,2005,additional,1/1/05,6/30/05,NStar electricity,90.0,CAPITAL ASSOCIATES
+60,Capital Associates Inc.,2005,additional,1/1/05,6/30/05,Avaya telephone lease,60.0,CAPITAL ASSOCIATES
+61,Quinn & Morris,2005,operating,1/1/05-6/30/05,US Postal Service,"Postage, shipping, delivery",1125.0,QUINN AND MORRIS
+62,Quinn & Morris,2005,operating,1/1/05-6/30/05,Broadview Network,"Telephone, cell phone, handheld",2340.0,QUINN AND MORRIS
+63,Quinn & Morris,2005,operating,1/1/05-6/30/05,Cingular,"Telephone, cell phone, handheld",1291.0,QUINN AND MORRIS
+64,Quinn & Morris,2005,operating,1/1/05-6/30/05,UPS,"Postage, shipping, delivery",130.0,QUINN AND MORRIS
+65,Quinn & Morris,2005,additional,1/1/05,6/30/05,Flatly Company Rent,32650.0,QUINN AND MORRIS
+66,Quinn & Morris,2005,additional,1/1/05,6/30/05,NSTAR utilities,4200.0,QUINN AND MORRIS
+67,Deborah E Banda,2005,operating,5/6/05,Mass General Court members,"Postage, shipping, delivery",1158.0,DEBORAH E BANDA
+68,Deborah E Banda,2005,operating,4/20/05,Mass.General Court members,"Postage, shipping, delivery",59.2,DEBORAH E BANDA
+69,Deborah E Banda,2005,operating,4/20/2005,Mass.General Court members,Printing expenses,9.6,DEBORAH E BANDA
+70,Dewey Square Group,2005,operating,7/1/2005-12/31/2005,Client- for copying/reproduction (apportioned),Printing expenses,200.0,DEWEY SQUARE GROUP
+71,Dewey Square Group,2005,operating,7/1/2005-12/31/2005,Client- for communication purposes (apportioned),"Telephone, cell phone, handheld",800.0,DEWEY SQUARE GROUP
+72,Dewey Square Group,2005,operating,7/1/2005-12/31/2005,Client- for delivery/courier services (apportioned),"Postage, shipping, delivery",180.0,DEWEY SQUARE GROUP
+73,"Francis X Callahan, Jr.",2005,additional,1/1/05,6/30/05,Allright Parking parking,1860.0,FRANCIS X CALLAHAN JR
+74,"Connolly Associates, James Michael",2005,operating,7/1/05-12/31/05,Nextel,"Telephone, cell phone, handheld",600.0,CONNOLLY JAMES MICHAEL
+75,"Connolly Associates, James Michael",2005,meals_entertainment_travel,7/1/05-12/31/05,,Travel Automobile,3389.0,CONNOLLY JAMES MICHAEL
+76,"Connolly Associates, James Michael",2005,additional,7/1/05,12/31/05,Burns & Levinson LLP Clerical,2310.12,CONNOLLY JAMES MICHAEL
+77,"Connolly Associates, James Michael",2005,additional,7/1/05,12/31/05,Feeley & Driscoll Accounting,20000.0,CONNOLLY JAMES MICHAEL
+78,"Connolly Associates, James Michael",2005,additional,7/1/05,12/31/05,Travlers Insurance Workers Comp,1004.0,CONNOLLY JAMES MICHAEL
+79,"Connolly Associates, James Michael",2005,additional,7/1/05,12/31/05,Arabella Insurance Auto Insurance,1684.43,CONNOLLY JAMES MICHAEL
+80,"Connolly Associates, James Michael",2005,additional,7/1/05,12/31/05,Commonwealth of Mass Registration fees,1694.5,CONNOLLY JAMES MICHAEL
+81,"Connolly Associates, James Michael",2005,additional,7/1/05,12/31/05,Helen Kerivan Clerical,1500.0,CONNOLLY JAMES MICHAEL
+82,Charles T Alagero,2005,meals_entertainment_travel,11/29/05,Travel,Self -Reimbursed from company,41.58,CHARLES T ALAGERO
+83,Andover Strategies,2005,operating,duration of report,Verizon,"Telephone, cell phone, handheld",819.57,ANDOVER STRATEGIES
+84,Andover Strategies,2005,operating,duration of report,AT&T,"Telephone, cell phone, handheld",362.61,ANDOVER STRATEGIES
+85,Andover Strategies,2005,operating,duration of report,Post master,"Postage, shipping, delivery",111.0,ANDOVER STRATEGIES
+86,"Essential Strategies, Inc.",2005,operating,7/1/2005-12/31/2005,Wireless utility service provider,"Telephone, cell phone, handheld",765.0,ESSENTIAL STRATEGIES
+87,"Essential Strategies, Inc.",2005,operating,7/1/2005-12/31/2005,Utility service providers - apportioned,"Telephone, cell phone, handheld",500.0,ESSENTIAL STRATEGIES
+88,"Essential Strategies, Inc.",2005,meals_entertainment_travel,7/1/2005-12/31/2005,,Travel Public parking service,1200.0,ESSENTIAL STRATEGIES
+89,"Essential Strategies, Inc.",2005,additional,7/1/2005,12/31/2005,Property management Rent - office space - apportioned,10800.0,ESSENTIAL STRATEGIES
+90,"Essential Strategies, Inc.",2005,additional,7/1/2005,12/31/2005,"Misc. vendors - office supply Supplies, clerical for operating",3500.0,ESSENTIAL STRATEGIES
+91,"Edward J Dever, Jr., Esq.",2005,additional,7/1/05,12/31/05,Brian S. Hickey Associates Rent,4500.0,EDWARD J DEVER JR ESQ
+92,Jessica Costantino,2005,operating,4/20/05,Massachusetts General Court Members,"Postage, shipping, delivery",59.2,JESSICA COSTANTINO
+93,Jessica Costantino,2005,operating,4/20/05,Massachusetts General Court Members,Printing expenses,9.6,JESSICA COSTANTINO
+94,Jessica Costantino,2005,operating,5/6/05,Massachusetts General Court Members,"Postage, shipping, delivery",1158.0,JESSICA COSTANTINO
+95,Steven F Bradley,2005,meals_entertainment_travel,1/1 - 6/30,Meal,Steven F. Bradley,1200.0,STEVEN F BRADLEY
+96,Steven F Bradley,2005,meals_entertainment_travel,1/1 - 6/30,Travel,Steven F. Bradley,3360.84,STEVEN F BRADLEY
+97,Steven F Bradley,2005,additional,1/1,6/30,Steven F. Bradley Lodging,2700.0,STEVEN F BRADLEY
+98,Steven F Bradley,2005,additional,1/1,6/30,Steven F. Bradley Parking,720.0,STEVEN F BRADLEY
+99,The Vince Group,2005,operating,1/1/05-6/30/05,SNET and Verizon,"Telephone, cell phone, handheld",1336.33,VINCE GROUP
