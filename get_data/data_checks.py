@@ -122,8 +122,10 @@ def check_zero_years(name, df, col):
 
 
 def check_expense_totals(name, df):
-    """Rows with neither a date nor a payee are the portal's subtotals."""
-    n = int((df['date'].isna() & df['payee'].isna()).sum())
+    """Rows with neither a date nor a payee, labeled "Total ..." or not at all, are the
+    portal's subtotals. (Filers also type "N/A" for both on real expenses.)"""
+    unlabeled = df['description'].isna() | df['description'].astype(str).str.startswith('Total ')
+    n = int((df['date'].isna() & df['payee'].isna() & unlabeled).sum())
     return [f'{name}: {n:,} rows are subtotals, which double-counts expenses; '
             f'run the "Rebuild lobbying CSVs" workflow'] if n else []
 

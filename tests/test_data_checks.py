@@ -84,8 +84,9 @@ def test_cso_new_outlier_is_reported_once_recent():
 def test_zero_years_and_expense_subtotals():
     df = pd.DataFrame({'year': [2025] * 100 + [2026] * 100, 'salary': [5.0] * 100 + [0.0] * 100})
     assert dc.check_zero_years('f', df, 'salary') == ['f: all 100 rows for 2026 have a salary of zero']
-    ex = pd.DataFrame({'date': ['1/1/2020', None, None], 'payee': ['X', None, 'Y']})
-    assert '1 rows are subtotals' in dc.check_expense_totals('f', ex)[0]
+    ex = pd.DataFrame({'date': ['1/1/2020', None, None, None], 'payee': ['X', None, None, None],
+                       'description': ['Rent', 'Total amount', None, '10% of overhead']})
+    assert '2 rows are subtotals' in dc.check_expense_totals('f', ex)[0]
 
 
 def test_run_checks_on_committed_data():
