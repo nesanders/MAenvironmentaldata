@@ -122,3 +122,12 @@ def test_data_stats_consistent_with_files():
             f"{filename}: data_stats.yml says {expected_rows} rows, "
             f"file has {actual_rows} (tolerance ±{tolerance})"
         )
+
+
+def test_has_tmdl_is_category_4a_only():
+    """4C waters are impaired by something other than a pollutant and need no TMDL."""
+    path = os.path.join(os.path.dirname(__file__), "..", "docs", "data", "EPA_303d_impairments.csv")
+    with open(path, newline="", encoding="utf-8") as f:
+        wrong = [r["auId"] for r in csv.DictReader(f)
+                 if (r["hasTmdl"] == "1") != (r["category"] == "4A")]
+    assert not wrong, f"{len(wrong)} rows, e.g. {wrong[:3]}"

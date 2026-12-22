@@ -24,15 +24,15 @@ Column normalization across cycles:
   AU_Size/AU_SIZE      → auSize
   TMDLEPA_ID/ACTION_ID → tmdlId (first non-empty of TMDL ID fields)
   CLASS "Class B" form → "B" (2010 quirk)
-  hasTmdl              → derived: 1 if category in (4A, 4B, 4C), else 0
+  hasTmdl              → derived: 1 if category is 4A, else 0
 
 Category meanings:
   1    = Fully Supporting all designated uses
-  2    = Attaining (some concern, no impairment)
+  2    = Attaining some uses; other uses not assessed
   3    = Insufficient information
   4A   = Impaired, TMDL approved
   4B   = Impaired, addressed through other required plans
-  4C   = Impaired, addressed through alternative control requirement
+  4C   = Impaired, but not by a pollutant (e.g. invasive plants, dams); no TMDL required
   5    = Impaired, TMDL needed (the "303(d) list" proper)
 
 Outputs:
@@ -209,7 +209,8 @@ def _normalize(df: pd.DataFrame, cycle_year: int) -> pd.DataFrame:
         df['useClass'] = df['useClass'].str.replace(r'^Class\s+', '', regex=True)
 
     # ── Derive hasTmdl from category ─────────────────────────────────────────
-    df['hasTmdl'] = df['category'].isin(['4A', '4B', '4C']).astype(int)
+    # 4C is impaired by something other than a pollutant, so it has and needs no TMDL
+    df['hasTmdl'] = (df['category'] == '4A').astype(int)
 
     # ── Drop noisy/geometry columns ──────────────────────────────────────────
     drop_cols = ['OBJECTID', 'SHAPE_LEN', 'LOCATION2', 'POLTNT_FLG', 'SRCE_CONF',

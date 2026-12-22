@@ -245,10 +245,6 @@ def _load_impairments(engine):
     df = pd.read_sql_query('SELECT * FROM EPA_303d_Impairments', engine)
     cause = df['cause'].str.strip().str.upper()
     df['cause'] = cause.map(CAUSE_RENAMES).fillna(cause)
-    # A TMDL exists for Category 4A only. 4C means the impairment is not caused by
-    # a pollutant (invasive plants, dams), so no TMDL is required. The table's
-    # hasTmdl column counts 4C as well, so it isn't used here.
-    df['hasTmdl'] = (df['category'] == '4A').astype(int)
     return df
 
 
