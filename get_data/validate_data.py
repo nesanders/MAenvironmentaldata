@@ -7,9 +7,12 @@ Checks for each dataset:
 On success: updates data_stats.yml with new row counts.
 On failure: exits with code 1 so the CI workflow stops before committing.
 
+After a deliberate rebuild that removes rows: `validate_data.py --rebaseline MA_lobbying_`.
+
 Run from the get_data/ directory (same as the other fetch scripts).
 """
 
+import argparse
 import sys
 import os
 import pandas as pd
@@ -144,6 +147,34 @@ def save_stats(stats: dict) -> None:
             f.write(f"{filename}: {stats[filename]['rows']}\n")
 
 
+def rebaseline(prefix: str) -> None:
+    """Record the current row counts of every dataset starting with `prefix`,
+    even where they went down.
+
+    Only for a deliberate rebuild (rebuild-lobbying.yml): a parser fix can remove
+    rows that should never have been there, which validate() would otherwise reject
+    as data loss on every later weekly run. MIN_ROWS still applies.
+    """
+    stats = load_stats()
+    names = [f for f in DATASETS if f.startswith(prefix)]
+    if not names:
+        raise SystemExit(f'No dataset starts with {prefix!r}')
+    for filename in names:
+        path = DATA_DIR / filename
+        if not path.exists():
+            raise SystemExit(f'Missing: {filename}')
+        rows = _count_rows(path)
+        if rows < MIN_ROWS.get(filename, 1):
+            raise SystemExit(f'{filename}: only {rows} rows; not recording that as the baseline')
+        print(f"  {filename}: {stats.get(filename, {}).get('rows')} -> {rows}")
+        stats[filename] = {'rows': rows}
+    save_stats(stats)
+
+
+def _count_rows(path) -> int:
+    return sum(1 for _ in open(path)) - 1  # fast line count
+
+
 def validate() -> bool:
     stats = load_stats()
     new_stats = {}
@@ -174,7 +205,7 @@ def validate() -> bool:
 
         # Row count (re-read with data)
         try:
-            row_count = sum(1 for _ in open(path)) - 1  # fast line count
+            row_count = _count_rows(path)
         except Exception as e:
             failures.append(f'CANNOT COUNT ROWS in {filename}: {e}')
             continue
@@ -215,6 +246,14 @@ def validate() -> bool:
 
 
 if __name__ == '__main__':
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--rebaseline', metavar='PREFIX', default=None,
+                        help='Record current row counts for files starting with PREFIX '
+                             '(after a deliberate rebuild) instead of validating')
+    args = parser.parse_args()
+    if args.rebaseline:
+        rebaseline(args.rebaseline)
+        sys.exit(0)
     print('Validating fetched data...\n')
     ok = validate()
     sys.exit(0 if ok else 1)

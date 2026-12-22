@@ -81,6 +81,15 @@ FIRST_GENERAL_COURT = 183
 FIRST_GC_START_YEAR = 2003
 
 
+# Natural keys for the two tables both pipelines write (get_MA_lobbying.py and
+# reparse_lobbying_archive.py). period_end separates H1 and H2 filings (#126).
+# chamber is in the bills key because bill_number is a bare integer: H2826 and
+# S2826 lobbied for the same client in the same period would otherwise collide.
+EMPLOYERS_KEY = ['entity_name', 'client_name', 'year', 'period_end']
+BILLS_KEY = ['entity_name', 'client_name', 'chamber', 'bill_number',
+             'general_court', 'year', 'period_end']
+
+
 def _year_to_general_court(year: int) -> int:
     return FIRST_GENERAL_COURT + ((year - FIRST_GC_START_YEAR) // 2)
 
@@ -252,7 +261,17 @@ def fetch_disclosure_links(session, summary_url: str) -> dict:
 def parse_summary(soup: BeautifulSoup) -> dict:
     """Parse a Summary page (pure; no I/O — also used for offline archive reparse).
 
-    Returns dict with keys: entity_name, year, reg_type, disclosure_urls (list).
+    Returns dict with keys:
+      entity_name, year, reg_type
+      disclosure_urls  current version of each filing, in page order
+      superseded       {earlier version url: newest version url}
+
+    The portal lists each amendment as its own CompleteDisclosure link, labelled
+    "Report amendment M/D/YYYY", newest first and directly before the original
+    filing ("View disclosure reporting details filed for the period ...") that it
+    amends. An amendment is a complete restatement of the same registrant and
+    period, so only the newest version is current; counting the original too
+    double-counts (or, after dedup, keeps a stale figure).
     """
     def _text(sid):
         tag = soup.find(id=sid)
@@ -266,17 +285,69 @@ def parse_summary(soup: BeautifulSoup) -> dict:
     except ValueError:
         year = None
 
-    disc_urls = [
-        BASE_URL + a['href'] if not a['href'].startswith('http') else a['href']
-        for a in soup.find_all('a', href=True)
-        if 'CompleteDisclosure' in a['href']
-    ]
+    disc_urls, superseded = _current_disclosures(soup)
     return {
         'entity_name': entity_name,
         'year': year,
         'reg_type': reg_type,
         'disclosure_urls': disc_urls,
+        'superseded': superseded,
     }
+
+
+def _current_disclosures(soup: BeautifulSoup) -> tuple[list[str], dict[str, str]]:
+    """Split a Summary page's CompleteDisclosure links into current versions and
+    superseded ones (see parse_summary()).
+
+    Adapted from MAPLE's lobbying scraper (codeforboston/maple,
+    lobbying-scraper/portal.py), used under the MIT License:
+      Copyright (c) 2021 Code for Boston
+      Permission is hereby granted, free of charge, to any person obtaining a copy
+      of this software and associated documentation files (the "Software"), to deal
+      in the Software without restriction, including without limitation the rights
+      to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+      copies of the Software, and to permit persons to whom the Software is
+      furnished to do so, subject to the following conditions: The above copyright
+      notice and this permission notice shall be included in all copies or
+      substantial portions of the Software. THE SOFTWARE IS PROVIDED "AS IS",
+      WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED.
+    """
+    disc_urls: list[str] = []
+    superseded: dict[str, str] = {}
+    versions: list[str] = []  # amendments seen since the last original, newest first
+    for a in soup.find_all('a', href=True):
+        if 'CompleteDisclosure' not in a['href']:
+            continue
+        url = BASE_URL + a['href'] if not a['href'].startswith('http') else a['href']
+        if url not in versions:
+            versions.append(url)
+        if not a.get_text(' ', strip=True).startswith('Report amendment'):
+            # An original filing closes the group: its newest version is current.
+            if versions[0] not in disc_urls:
+                disc_urls.append(versions[0])
+            for old in versions[1:]:
+                superseded[old] = versions[0]
+            versions = []
+    # Amendments with no original after them (shouldn't happen): keep them all.
+    disc_urls.extend(u for u in versions if u not in disc_urls)
+    # A URL can't be both current (in another group) and superseded.
+    superseded = {o: n for o, n in superseded.items() if o not in disc_urls}
+    return disc_urls, superseded
+
+
+def replace_superseded_rows(df: pd.DataFrame, entity_name: str, period_end) -> pd.DataFrame:
+    """Drop rows an amendment replaces: same registrant and reporting period.
+
+    Used on the incremental paths when a newly fetched disclosure is the newest
+    version of a filing whose earlier versions were already ingested. Needs a
+    parsed period_end; without one, rows are left to the dedup key.
+    """
+    if df.empty or not entity_name or period_end is None or pd.isna(period_end):
+        return df
+    if 'period_end' not in df.columns:
+        return df
+    hit = df['entity_name'].eq(entity_name) & df['period_end'].astype(str).eq(str(period_end))
+    return df[~hit]
 
 
 # ─── CompleteDisclosure page ───────────────────────────────────────────────────
@@ -652,11 +723,45 @@ def parse_expenses(soup: BeautifulSoup) -> list[dict]:
     the first cell is a date and the last cell is the dollar amount.  We capture
     {expense_type, date, payee, description, amount} where payee is the second
     cell and description joins the remaining middle cells.
-    Returns rows only for entries with a parseable positive amount.
+    Returns rows only for entries with a parseable positive amount.  Each table's
+    total row is left out (see _split_expense_rows()); counting it as an expense
+    doubled every filing's expenses until Dec 2026.
     """
     out = []
+    for etype, items, _total in _split_expense_rows(soup):
+        for cells, amount in items:
+            out.append({
+                'expense_type': etype,
+                'date': cells[0],
+                'payee': cells[1] if len(cells) > 1 else '',
+                'description': ' '.join(c for c in cells[2:-1] if c),
+                'amount': amount,
+            })
+    return out
+
+
+def expense_total_mismatches(soup: BeautifulSoup) -> list[tuple[str, float, float]]:
+    """(expense_type, sum of parsed items, portal's own total) for every expense
+    table where the two differ: a sign that rows were missed or misread."""
+    out = []
+    for etype, items, total in _split_expense_rows(soup):
+        parsed = sum(amount for _, amount in items)
+        if total is not None and abs(parsed - total) >= 1:
+            out.append((etype, parsed, total))
+    return out
+
+
+def _split_expense_rows(soup: BeautifulSoup):
+    """Yield (expense_type, [(cells, amount), ...], total or None) per expense table.
+
+    The last row of each table is the portal's total. Its label varies by era
+    ("Total operating expenses", "Total amount", or nothing at all in 2005-2009),
+    so it is recognized by shape: every real item has a date or a payee, the total
+    has neither.
+    """
     for id_frag, etype in _EXPENSE_TYPES.items():
         for table in soup.find_all('table', id=lambda x, f=id_frag: x and f in (x or '')):
+            items, total = [], None
             for row in table.find_all('tr'):
                 cells = [td.get_text(strip=True) for td in row.find_all('td')]
                 if len(cells) < 3:
@@ -664,14 +769,11 @@ def parse_expenses(soup: BeautifulSoup) -> list[dict]:
                 amount = _parse_amount(cells[-1])
                 if not amount or amount <= 0:
                     continue  # header/placeholder, or blank $0 category template row
-                out.append({
-                    'expense_type': etype,
-                    'date': cells[0],
-                    'payee': cells[1] if len(cells) > 1 else '',
-                    'description': ' '.join(c for c in cells[2:-1] if c),
-                    'amount': amount,
-                })
-    return out
+                if not cells[0] and not cells[1]:
+                    total = amount
+                else:
+                    items.append((cells, amount))
+            yield etype, items, total
 
 
 def parse_salaries(soup: BeautifulSoup) -> list[dict]:
@@ -971,6 +1073,15 @@ def main():
             meta = fetch_disclosure_links(session, summary_url)
             entity_name = meta['entity_name']
             reg_type = meta['reg_type']
+            superseded = meta['superseded']
+            replacing = set(superseded.values())  # current versions that amend earlier ones
+            if superseded and not links_df.empty:
+                # Record which earlier versions are now stale, so the archive
+                # reparse can leave them out too.
+                if 'superseded_by' not in links_df.columns:
+                    links_df['superseded_by'] = pd.NA
+                old_mask = links_df['disc_url'].isin(superseded)
+                links_df.loc[old_mask, 'superseded_by'] = links_df.loc[old_mask, 'disc_url'].map(superseded)
 
             for disc_url in meta['disclosure_urls']:
                 if disc_url in existing_disc_urls:
@@ -1021,11 +1132,13 @@ def main():
                 # too as a defensive fallback for the rare page where period couldn't
                 # be parsed (both rows would then share period_end=None and still dedupe
                 # correctly against genuine same-period re-processing).
-                employers_df = _append(employers_df, new_employer_rows,
-                                       ['entity_name', 'client_name', 'year', 'period_end'])
-                bills_df     = _append(bills_df, new_bill_rows,
-                                       ['entity_name', 'client_name', 'bill_number',
-                                        'general_court', 'year', 'period_end'])
+                if disc_url in replacing:
+                    # An amendment restates the whole filing: drop what the
+                    # earlier version(s) contributed before adding its rows.
+                    employers_df = replace_superseded_rows(employers_df, true_entity, period_end)
+                    bills_df = replace_superseded_rows(bills_df, true_entity, period_end)
+                employers_df = _append(employers_df, new_employer_rows, EMPLOYERS_KEY)
+                bills_df     = _append(bills_df, new_bill_rows, BILLS_KEY)
                 # Drop any visited-marker row for this page before adding the real link
                 if not links_df.empty:
                     links_df = links_df[~(links_df['summary_url'].eq(summary_url)
@@ -1067,15 +1180,17 @@ def main():
     if ARCHIVE_RAW:
         _flush_raw_batch()
 
+    # The date the portal was last checked, like the other ts_update files. It used
+    # to be written only when a run found new disclosures *and* reached the end.
+    with open(DATA_DIR / 'ts_update_MA_lobbying.yml', 'w') as f:
+        f.write('updated: ' + str(datetime.datetime.now()).split('.')[0] + '\n')
+
     if total_new_disc == 0:
         print('\nNo new disclosures found.')
         return
 
     print(f'\nFinal totals: {len(links_df)} links, {len(employers_df)} employer rows, '
           f'{len(bills_df)} bill rows')
-
-    with open(DATA_DIR / 'ts_update_MA_lobbying.yml', 'w') as f:
-        f.write('updated: ' + str(datetime.datetime.now()).split('.')[0] + '\n')
 
 
 if __name__ == '__main__':

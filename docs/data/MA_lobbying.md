@@ -14,6 +14,8 @@ Data is available from 2005 (184th General Court) through the present, spanning 
 The data from this source has been archived on this site, last updated on **{{ site.data.ts_update_MA_lobbying.updated | date: "%-d %B %Y %I:%M %P" }}**.
 Filings are refreshed automatically on a weekly basis; the script exits early when no new semi-annual filings have been posted.
 
+**Amended filings:** a filer can amend a disclosure after submitting it. The portal keeps every version, listing each amendment ("Report amendment" and its date) just before the original. An amendment restates the whole filing, so only the newest version of each filing is used here; earlier versions are left out. About 3,800 of the 52,000 archived filings (7%) are earlier versions replaced by an amendment. Leaving them out (December 2026) changed total compensation by less than $0.1M overall and by at most about $0.25M in any one year, removed about $3.9M (2.3%) of itemized expenses that appeared only in replaced versions, and removed 129 duplicate campaign contribution rows.
+
 ## Compensation (lobbying spend)
 
 Total lobbying spend is the **sum of the `compensation` column across all rows** of the employers table (both registrant types — lobbying entities and individual lobbyists). The figures do **not** need de-duplication: under the Secretary of the Commonwealth's filing rules each client payment is reported exactly once — by the lobbying entity *or* by the individual lobbyist, never both:
@@ -23,7 +25,7 @@ Total lobbying spend is the **sum of the `compensation` column across all rows**
 
 On this basis, total reported compensation reached **${{ site.data.facts_lobbying.lobbying_total_spend_latest | divided_by: 1000000 }}M in {{ site.data.facts_lobbying.lobbying_most_recent_year }}**, roughly **${{ site.data.facts_lobbying.lobbying_total_spend_cumulative | divided_by: 1000000 }}M cumulatively** over {{ site.data.facts_lobbying.lobbying_first_year }}–{{ site.data.facts_lobbying.lobbying_most_recent_year }}. Note: filings from 2005–2008 use an older format that reports only an entity-level salary total (no per-client breakdown), so those years are best presented at the entity level. Two separate money streams are tracked in their own tables and are **not** part of spend: **salaries** paid by an entity to its lobbyists, and **campaign contributions** made by lobbyists.
 
-**Bills vs. executive/regulatory activity:** the bills table records lobbying on legislative bills *and* on executive/regulatory matters. For the latter the source's "Bill Number or Agency Name" field holds an agency name (e.g. "Office of the Governor") and the chamber is `Executive`. To count *legislative bills*, use distinct `bill_id` (chamber-prefixed) or filter to House/Senate Bill/Docket chambers — not raw activity rows.
+**Bills vs. executive/regulatory activity:** the bills table records lobbying on legislative bills *and* on executive/regulatory matters. For the latter the source's "Bill Number or Agency Name" field holds an agency name (e.g. "Office of the Governor") and the chamber is `Executive`. To count *legislative bills*, use distinct `bill_id` (chamber-prefixed) or filter to House/Senate Bill/Docket chambers — not raw activity rows. Rows are kept apart by chamber: before December 2026, a House and a Senate bill with the same number lobbied for the same client in the same period were merged into one row (about 3,800 cases).
 
 ## Environmental relevance & taxonomy
 
@@ -115,7 +117,7 @@ Political contributions made by lobbyists, disclosed in their lobbying reports. 
 
 ### Expenses
 
-Itemized lobbying expenses by type (`operating`, `meals_entertainment_travel`, `additional`). One row per expense; blank $0 template rows are excluded.
+Itemized lobbying expenses by type (`operating`, `meals_entertainment_travel`, `additional`). One row per expense; blank $0 template rows and each table's total row are excluded. (Until December 2026 the total rows were included, which doubled the sum: about $338M instead of $167M.)
 
 | Entity | Year | Type | Date | Payee | Description | Amount |
 | --- | --- | --- | --- | --- | --- | --- |{% for row in site.data.MA_lobbying_expenses_sample limit:10 %}
