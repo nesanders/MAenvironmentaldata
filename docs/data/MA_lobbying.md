@@ -14,7 +14,7 @@ Data is available from 2005 (184th General Court) through the present, spanning 
 The data from this source has been archived on this site, last updated on **{{ site.data.ts_update_MA_lobbying.updated | date: "%-d %B %Y %I:%M %P" }}**.
 Filings are refreshed automatically on a weekly basis; the script exits early when no new semi-annual filings have been posted.
 
-**Amended filings:** a filer can amend a disclosure after submitting it. The portal keeps every version, listing each amendment ("Report amendment" and its date) just before the original. An amendment restates the whole filing, so only the newest version of each filing is used here; earlier versions are left out. About 3,800 of the 52,000 archived filings (7%) are earlier versions replaced by an amendment. Leaving them out (December 2026) changed total compensation by less than $0.1M overall and by at most about $0.25M in any one year, removed about $8.5M (2.5%) of itemized expenses that appeared only in replaced versions, and removed 129 duplicate campaign contribution rows.
+**Amended filings:** a filer can amend a disclosure after submitting it. The portal keeps every version, listing each amendment ("Report amendment" and its date) just before the original. An amendment restates the whole filing, so only the newest version of each filing is used here; earlier versions are left out. About 3,800 of the 52,000 archived filings (7%) are earlier versions replaced by an amendment. Leaving them out (December 2026) changed total compensation by less than $0.1M overall and by at most about $0.25M in any one year, removed about $3.9M (2.3%) of itemized expenses that appeared only in replaced versions, and removed 129 duplicate campaign contribution rows.
 
 ## Compensation (lobbying spend)
 
@@ -117,7 +117,7 @@ Political contributions made by lobbyists, disclosed in their lobbying reports. 
 
 ### Expenses
 
-Itemized lobbying expenses by type (`operating`, `meals_entertainment_travel`, `additional`). One row per expense; blank $0 template rows are excluded.
+Itemized lobbying expenses by type (`operating`, `meals_entertainment_travel`, `additional`). One row per expense; blank $0 template rows and each table's total row are excluded. (Until December 2026 the total rows were included, which doubled the sum: about $338M instead of $167M.)
 
 | Entity | Year | Type | Date | Payee | Description | Amount |
 | --- | --- | --- | --- | --- | --- | --- |{% for row in site.data.MA_lobbying_expenses_sample limit:10 %}
