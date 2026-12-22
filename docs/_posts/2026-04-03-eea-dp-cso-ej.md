@@ -104,7 +104,7 @@ The following chart shows, by discharge type and year, what share of reports hav
 
 {% include /charts/MAEEADP_through_2025_non_zero_volume.html %}
 
-By this measure, nearly all treated CSO volumes and more than 80% of partially treated volumes appear to be estimated or rounded, compared with roughly 40% for untreated CSOs and SSOs. The rate for untreated CSOs has fallen from about 49% in 2022 to 42% in 2025, with a low of 38% in 2024, which could be consistent with a small expansion in metering infrastructure. Reliance on estimates limits the precision of any volume-based analysis and underscores the continued need for expanded outfall metering.
+By this measure, nearly all treated CSO volumes and more than 80% of partially treated volumes appear to be estimated or rounded, compared with roughly 40% for untreated CSOs and SSOs. The rate for untreated CSOs has fallen from about 49% in 2022 to 42% in 2025, with a low of 37% in 2024, which could be consistent with a small expansion in metering infrastructure. Reliance on estimates limits the precision of any volume-based analysis and underscores the continued need for expanded outfall metering.
 
 ### Volume by receiving waterbody
 
