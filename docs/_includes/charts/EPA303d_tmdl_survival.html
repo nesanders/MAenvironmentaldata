@@ -2,77 +2,72 @@
 <html>
     <head>
         <title>TMDL Progress for 2010 Category-5 Cohort (710 AUs)</title>
-        <script src='https://cdn.jsdelivr.net/npm/chart.js@2.8.0/dist/Chart.bundle.min.js'></script>
+        <script src='https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js'></script>
     </head>
     <body>
         <div style="width: 700px; height: 400px; max-width: 99%" class="chartjs">
 
             <canvas id="TMDL Progress for 2010 Category-5 Cohort (710 AUs)" height="400" width="700"></canvas>
             <script>
-                Chart.defaults.global.defaultFontSize = 12;
+                Chart.defaults.font.size = 12;
                 var chart_data = {
-                
+
                     data: {
-                        labels: ['2010', '2012', '2014', '2016', '2018', '2022'],
-                        datasets: [{'data': [100.0, 95.6, 91.8, 88.6, 87.7, 84.8], 'label': 'AUs first listed Category 5 in 2010 still without a cleanup plan', 'borderColor': 'rgba(200, 60, 60, 0.85)', 'backgroundColor': 'rgba(200,60,60,0.08)', 'fill': true, 'pointRadius': 5}]
+                        labels: ["2010", "2012", "2014", "2016", "2018", "2022"],
+                        datasets: [{'data': [100.0, 95.9, 92.1, 89.3, 88.6, 85.6], 'label': 'AUs first listed Category 5 in 2010 that have never reached Category 4A (TMDL completed)', 'borderColor': 'rgba(200, 60, 60, 0.85)', 'backgroundColor': 'rgba(200,60,60,0.08)', 'fill': true, 'pointRadius': 5}]
                     },
                     type: 'line',
                     options: {
                         scales: {
-                            yAxes: [{
+                            y: {
                                 display: true,
-                                scaleLabel: {
+                                title: {
                                     display: true,
-                                    labelString: '% still without TMDL'
+                                    text: '% never in Category 4A'
                                 },
-                                ticks: {
-                                    beginAtZero: true, min: 0
-                                },
-                                "id": "y-axis-0",
-                                "position": "left",
+                            beginAtZero: true,
+                                position: 'left',
                                 stacked: false
-                            }, {
+                            },
+                            y1: {
                                 display: false,
-                                scaleLabel: {
+                                title: {
                                     display: true,
-                                    labelString: ''
+                                    text: ''
                                 },
-                                ticks: {
-                                    beginAtZero: true, min: 0
-                                },
-                                "id": "y-axis-1",
-                                "position": "right"
-                            }],
-                            xAxes: [{
-                                scaleLabel: {
+                                position: 'right'
+                            },
+                            x: {
+                                title: {
                                     display: true,
-                                    labelString: 'Reporting cycle'
+                                    text: 'Reporting cycle'
                                 },
                                 stacked: false,
                                 ticks: {
                                     autoSkip: true
                                 }
-                            }]
-                        },
-                        legend: {
-                            display: true
-                            },
-                        tooltips: {
-                            display: true
                             }
-                    },
+                        },
+                        plugins: {
+                            legend: {
+                                display: true
+                            },
+                            tooltip: {
+                                enabled: true
+                            }
+                        }
+                    }
                 }
-                
                 
                 
             </script>
             <script>
-                {{
+                {
+
                     var ctx = document.getElementById("TMDL Progress for 2010 Category-5 Cohort (710 AUs)").getContext("2d");
                     var mychart = new Chart(ctx, chart_data);
-                }}
+                }
             </script>
-
         </div>
     </body>
 </html>

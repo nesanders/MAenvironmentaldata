@@ -27,6 +27,7 @@ import os
 from generate_semantic_context import generate_semantic_context
 import data_corrections
 import export_parquet
+import ms4_clean
 import shutil
 
 # Entity name normalization — applied at DB assembly time so raw portal names
@@ -300,24 +301,16 @@ if __name__ == '__main__':
 
 	_ms4_raw = pd.read_csv('../docs/data/MS4_extracted.csv')
 
-	# report_year: fill nulls from filename suffix (e.g. palmer-ma-ar20.pdf -> 2020)
-	_YEAR_RE = _re.compile(r'ar(\d{2})\.pdf$', _re.IGNORECASE)
-	def _year_from_url(url, existing):
-		if pd.notna(existing):
-			return existing
-		m = _YEAR_RE.search(str(url))
-		if m:
-			suffix = int(m.group(1))
-			return 2000 + suffix if suffix >= 19 else 2100 + suffix
-		return existing
-	_ms4_raw['report_year'] = _ms4_raw.apply(
-		lambda r: _year_from_url(r['source_url'], r['report_year']), axis=1
-	)
+	# See ms4_clean.py: the extracted year is sometimes the start of the fiscal year
+	_ms4_raw['report_year'] = [
+		ms4_clean.report_year(u, y, e) for u, y, e in zip(
+			_ms4_raw['source_url'], _ms4_raw['report_year'], _ms4_raw['report_period_end'])
+	]
 
 	# permit_year imputation: report_year -> permit year
-	# FY2019–2025 = permit years 1–7 of the original MA MS4 General Permit (first cycle).
-	# FY2026 = permit year 1 of the renewed permit (second cycle, effective 2023).
-	_REPORT_TO_PERMIT_YEAR = {2019: 1, 2020: 2, 2021: 3, 2022: 4, 2023: 5, 2024: 6, 2025: 7, 2026: 1}
+	# FY2019 = permit year 1 of the 2016 MA MS4 General Permit (effective July 2018).
+	# Its five-year term ended in mid-2022, but it stays in force until EPA reissues it.
+	_REPORT_TO_PERMIT_YEAR = {y: y - 2018 for y in range(2019, 2027)}
 	_ms4_raw['permit_year_imputed'] = _ms4_raw['permit_year'].isna()
 	_ms4_raw['permit_year'] = _ms4_raw.apply(
 		lambda r: _REPORT_TO_PERMIT_YEAR.get(int(r['report_year']), r['permit_year'])
@@ -325,14 +318,7 @@ if __name__ == '__main__':
 		axis=1
 	)
 
-	# Municipality normalization: strip "Town of"/"City of" prefix, uppercase
-	def _normalize_muni(name):
-		if not isinstance(name, str):
-			return None
-		name = _re.sub(r'^(Town|City|President and Fellows) of\s+', '', name, flags=_re.IGNORECASE)
-		return name.strip().upper()
-
-	_ms4_raw['municipality_normalized'] = _ms4_raw['municipality'].apply(_normalize_muni)
+	_ms4_raw['municipality_normalized'] = _ms4_raw['municipality'].apply(ms4_clean.normalize_municipality)
 
 	# Forward-impute mapping completion: cap at historical maximum per municipality.
 	# Raw values are non-monotonic because methodology changes (e.g. switching from

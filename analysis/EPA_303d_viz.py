@@ -211,6 +211,55 @@ def _normalise_water_type(series):
     })
 
 
+# MassDEP renamed many causes between the 2014 and 2016 cycles. Without this, a
+# cause charts as falling to zero under one name and appearing under the other.
+# (Checked by assessment unit: e.g. 187 of the 192 units listed for "Oxygen,
+# Dissolved" in 2014 are listed for "Dissolved Oxygen" in 2016.)
+CAUSE_RENAMES = {
+    'ESCHERICHIA COLI': 'ESCHERICHIA COLI (E. COLI)',
+    'OXYGEN, DISSOLVED': 'DISSOLVED OXYGEN',
+    'DISSOLVED OXYGEN SATURATION': 'DISSOLVED OXYGEN SUPERSATURATION',
+    'FISH-PASSAGE BARRIER': 'FISH PASSAGE BARRIER',
+    'PHOSPHORUS (TOTAL)': 'PHOSPHORUS, TOTAL',
+    'NITROGEN (TOTAL)': 'NITROGEN, TOTAL',
+    'PCB IN FISH TISSUE': 'PCBS IN FISH TISSUE',
+    'AQUATIC MACROINVERTEBRATE BIOASSESSMENTS': 'BENTHIC MACROINVERTEBRATES',
+    'FISHES BIOASSESSMENTS': 'FISH BIOASSESSMENTS',
+    'EXCESS ALGAL GROWTH': 'ALGAE',
+    'TEMPERATURE, WATER': 'TEMPERATURE',
+    'TASTE AND ODOR': 'ODOR',
+}
+
+# Names shared by unrelated waterbodies, and the assessment unit that the CSO
+# outfalls discharge to. Matching on the name alone would pool, for example, the
+# 16 "Little River" units in eight different watersheds.
+CSO_ASSESSMENT_UNITS = {
+    'Alewife Brook': ['MA71-20'],   # Cambridge / Somerville
+    'Beaver Brook':  ['MA84A-11'],  # Lowell
+    'Little River':  ['MA84A-09'],  # Haverhill
+    'Mill River':    ['MA34-29'],   # Springfield
+}
+
+
+def _load_impairments(engine):
+    df = pd.read_sql_query('SELECT * FROM EPA_303d_Impairments', engine)
+    cause = df['cause'].str.strip().str.upper()
+    df['cause'] = cause.map(CAUSE_RENAMES).fillna(cause)
+    # A TMDL exists for Category 4A only. 4C means the impairment is not caused by
+    # a pollutant (invasive plants, dams), so no TMDL is required. The table's
+    # hasTmdl column counts 4C as well, so it isn't used here.
+    df['hasTmdl'] = (df['category'] == '4A').astype(int)
+    return df
+
+
+def _cso_receiving(df, mapping):
+    """Boolean mask: rows for assessment units that receive CSO discharges."""
+    mask = df['waterbody'].isin(set(mapping['waterbody303d']))
+    for name, units in CSO_ASSESSMENT_UNITS.items():
+        mask &= (df['waterbody'] != name) | df['auId'].isin(units)
+    return mask
+
+
 def generate_charts(engine, prefix=''):
     """Generate 303(d) impaired waters charts (dashboard + post).
 
@@ -222,7 +271,7 @@ def generate_charts(engine, prefix=''):
         Filename prefix (e.g. 'dash_' for dashboard charts)
     """
     print('Loading 303(d) data...')
-    df = pd.read_sql_query('SELECT * FROM EPA_303d_Impairments', engine)
+    df = _load_impairments(engine)
     cso = pd.read_sql_query('SELECT waterBody, volumnOfEvent, Year FROM MAEEADP_CSO', engine)
     mapping = pd.read_sql_query('SELECT * FROM CSO_303d_Mapping', engine)
 
@@ -353,25 +402,24 @@ def generate_charts(engine, prefix=''):
     # ── 4. TMDL progress over cycles ─────────────────────────────────────────
     print('Chart 4: TMDL trend...')
 
-    tmdl_pivot = (df_imp.groupby(['reportingCycle', 'hasTmdl'])['auId']
-                  .nunique().unstack(fill_value=0))
+    status_pivot = (df_imp.groupby(['reportingCycle', 'category'])['auId']
+                    .nunique().unstack(fill_value=0))
 
-    mychart = chartjs.chart('MA 303(d): TMDL Progress Over Time', 'Bar', 700, 420)
-    mychart.set_labels([str(c) for c in tmdl_pivot.index.tolist()])
-    if 1 in tmdl_pivot.columns:
-        mychart.add_dataset(
-            _to_float_list(tmdl_pivot[1]),
-            'Has cleanup plan (TMDL or equivalent)',
-            backgroundColor=f"'{GREEN}'",
-            stack="'tmdl'",
-        )
-    if 0 in tmdl_pivot.columns:
-        mychart.add_dataset(
-            _to_float_list(tmdl_pivot[0]),
-            'No cleanup plan (Category 5)',
-            backgroundColor=f"'{RED}'",
-            stack="'tmdl'",
-        )
+    mychart = chartjs.chart('MA 303(d): TMDL Status Over Time', 'Bar', 700, 420)
+    mychart.set_labels([str(c) for c in status_pivot.index.tolist()])
+    for category, label, color in [
+        ('4A', 'TMDL completed (Category 4A)', GREEN),
+        ('4B', 'Other control plan (Category 4B)', BLUE),
+        ('4C', 'No TMDL required: not caused by a pollutant (Category 4C)', GREY),
+        ('5', 'TMDL needed (Category 5)', RED),
+    ]:
+        if category in status_pivot.columns:
+            mychart.add_dataset(
+                _to_float_list(status_pivot[category]),
+                label,
+                backgroundColor=f"'{color}'",
+                stack="'tmdl'",
+            )
     mychart.set_params(
         js_inline=0,
         ylabel='Impaired assessment units',
@@ -475,20 +523,19 @@ def generate_charts(engine, prefix=''):
     top_cause_3 = top_cause.index[2].title() if len(top_cause) > 2 else 'N/A'
     top_cause_3_n = int(top_cause.iloc[2]) if len(top_cause) > 2 else 0
 
-    # TMDL progress
-    tmdl_pf = (df_imp.groupby(['reportingCycle', 'hasTmdl'])['auId']
-               .nunique().unstack(fill_value=0))
-    tmdl_with_earliest = int(tmdl_pf.get(1, pd.Series(0, index=tmdl_pf.index)).get(earliest_cycle, 0))
-    tmdl_without_earliest = int(tmdl_pf.get(0, pd.Series(0, index=tmdl_pf.index)).get(earliest_cycle, 0))
-    tmdl_pct_earliest = round(100 * tmdl_with_earliest / impaired_earliest, 1) if impaired_earliest > 0 else 0.0
-    tmdl_with_latest = int(tmdl_pf.get(1, pd.Series(0, index=tmdl_pf.index)).get(latest_cycle, 0))
-    tmdl_without_latest = int(tmdl_pf.get(0, pd.Series(0, index=tmdl_pf.index)).get(latest_cycle, 0))
-    tmdl_pct_latest = round(100 * tmdl_with_latest / impaired_latest, 1) if impaired_latest > 0 else 0.0
-    tmdl_has_series = tmdl_pf.get(1, pd.Series(0, index=tmdl_pf.index))
-    avg_net_tmdl_per_cycle = int(round(float(tmdl_has_series.diff().dropna().mean()), 0))
-    years_to_clear_backlog = (int(round(tmdl_without_latest / avg_net_tmdl_per_cycle * 2, 0))
-                              if avg_net_tmdl_per_cycle > 0 else 9999)
-    year_backlog_cleared = latest_cycle + years_to_clear_backlog
+    # TMDL status. 4C units need no TMDL, so rates are out of 4A + 5.
+    n_by_cat = (df_imp.groupby(['reportingCycle', 'category'])['auId']
+                .nunique().unstack(fill_value=0))
+
+    def _n(cycle, category):
+        return int(n_by_cat.loc[cycle].get(category, 0))
+
+    def _pct_tmdl(cycle):
+        return round(100 * _n(cycle, '4A') / (_n(cycle, '4A') + _n(cycle, '5')), 1)
+
+    n_cat5_partial_tmdl = int(df_imp[(df_imp['reportingCycle'] == latest_cycle) &
+                                     (df_imp['category'] == '5') &
+                                     df_imp['tmdlId'].notna()]['auId'].nunique())
 
     # CSO volume by 303(d) status
     cso_m2 = cso.merge(mapping, left_on='waterBody', right_on='csoWaterBody', how='left')
@@ -524,6 +571,11 @@ def generate_charts(engine, prefix=''):
     n_persistent = len(aus_earliest & aus_latest)
     n_delisted = len(aus_earliest - aus_latest)
     n_newly_added = len(aus_latest - aus_earliest)
+    # Where the added units stood in the first cycle: Category 1 or 2 means they had
+    # been assessed and nothing was found wrong; otherwise there was no assessment
+    passing_earliest = set(df[(df['reportingCycle'] == earliest_cycle) &
+                              df['category'].isin(['1', '2'])]['auId'])
+    n_added_was_passing = len((aus_latest - aus_earliest) & passing_earliest)
     pct_persistent = int(round(100 * n_persistent / len(aus_earliest), 0)) if aus_earliest else 0
     pct_delisted = int(round(100 * n_delisted / len(aus_earliest), 0)) if aus_earliest else 0
     au_cycle_counts = df_imp.groupby('auId')['reportingCycle'].nunique()
@@ -564,15 +616,16 @@ def generate_charts(engine, prefix=''):
         'top_cause_2_n': top_cause_2_n,
         'top_cause_3': top_cause_3,
         'top_cause_3_n': top_cause_3_n,
-        'tmdl_with_earliest': tmdl_with_earliest,
-        'tmdl_without_earliest': tmdl_without_earliest,
-        'tmdl_pct_earliest': tmdl_pct_earliest,
-        'tmdl_with_latest': tmdl_with_latest,
-        'tmdl_without_latest': tmdl_without_latest,
-        'tmdl_pct_latest': tmdl_pct_latest,
-        'avg_net_tmdl_per_cycle': avg_net_tmdl_per_cycle,
-        'years_to_clear_backlog': years_to_clear_backlog,
-        'year_backlog_cleared': year_backlog_cleared,
+        'tmdl_with_earliest': _n(earliest_cycle, '4A'),
+        'tmdl_needed_earliest': _n(earliest_cycle, '5'),
+        'tmdl_not_required_earliest': _n(earliest_cycle, '4C'),
+        'tmdl_pct_earliest': _pct_tmdl(earliest_cycle),
+        'tmdl_with_latest': _n(latest_cycle, '4A'),
+        'tmdl_needed_latest': _n(latest_cycle, '5'),
+        'tmdl_not_required_latest': _n(latest_cycle, '4C'),
+        'tmdl_pct_latest': _pct_tmdl(latest_cycle),
+        'tmdl_pct_peak': max(_pct_tmdl(c) for c in cycles),
+        'n_cat5_partial_tmdl': n_cat5_partial_tmdl,
         'n_cso_mapped': n_cso_mapped,
         'n_cso_unique_wb': n_cso_unique_wb,
         'n_cso_not_matched': n_cso_not_matched,
@@ -584,6 +637,9 @@ def generate_charts(engine, prefix=''):
         'n_persistent': n_persistent,
         'n_delisted': n_delisted,
         'n_newly_added': n_newly_added,
+        'n_added_was_passing': n_added_was_passing,
+        'n_added_unassessed': n_newly_added - n_added_was_passing,
+        'pct_added_unassessed': int(round(100 * (n_newly_added - n_added_was_passing) / n_newly_added)),
         'pct_persistent': pct_persistent,
         'pct_delisted': pct_delisted,
         'n_in_all_cycles': n_in_all_cycles,
@@ -605,8 +661,8 @@ def generate_charts(engine, prefix=''):
         'lake_acres_earliest', 'lake_acres_latest',
         'pcr_fail', 'pcr_assessed',
         'impaired_earliest', 'impaired_latest',
-        'tmdl_with_earliest', 'tmdl_without_earliest',
-        'tmdl_with_latest', 'tmdl_without_latest',
+        'tmdl_with_earliest', 'tmdl_needed_earliest',
+        'tmdl_with_latest', 'tmdl_needed_latest',
         'n_in_all_cycles', 'n_persistent', 'n_delisted', 'n_newly_added',
         'n_cohort_cat5', 'still_no_tmdl',
     }
@@ -700,7 +756,7 @@ def generate_post_charts(engine):
     import folium
 
     print('Loading data for post charts...')
-    df = pd.read_sql_query('SELECT * FROM EPA_303d_Impairments', engine)
+    df = _load_impairments(engine)
     mapping = pd.read_sql_query('SELECT * FROM CSO_303d_Mapping', engine)
 
     latest_cycle = int(df['reportingCycle'].max())
@@ -788,7 +844,9 @@ def generate_post_charts(engine):
 
     # Bacterial impairment fraction = bacterial-impaired AUs / assessed AUs, per waterway
     df_2022 = df[df['reportingCycle'] == latest_cycle]
+    # For shared names, keep only the assessment unit the outfalls discharge to
     cso_wbs = set(mapping['waterbody303d'])
+    df_2022 = df_2022[_cso_receiving(df_2022, mapping) | ~df_2022['waterbody'].isin(cso_wbs)]
 
     assessed = (df_2022[df_2022['category'] != '3']
                 .groupby('waterbody')['auId'].nunique().rename('n_assessed'))
@@ -834,42 +892,55 @@ def generate_post_charts(engine):
               )
               .reset_index())
 
+    # Approximate marker positions, keyed by the watershed names in the data
     watershed_centroids = {
-        'Blackstone': (42.085, -71.700),
-        'Boston Harbor': (42.330, -71.010),
-        'Buzzards Bay': (41.740, -70.820),
-        'Cape Cod': (41.800, -70.300),
-        'Charles': (42.180, -71.280),
-        'Chicopee': (42.130, -72.540),
-        'Concord': (42.460, -71.370),
-        'Connecticut': (42.250, -72.610),
-        'Deerfield': (42.640, -72.750),
-        'French': (42.140, -71.850),
-        'Hoosic': (42.700, -73.220),
-        'Housatonic': (42.280, -73.310),
-        'Ipswich': (42.680, -71.200),
-        'Merrimack': (42.760, -71.470),
-        'Mt Hope Bay': (41.730, -71.240),
-        'Mystic': (42.400, -71.090),
-        'Nashua': (42.590, -71.600),
-        'North Coastal': (42.600, -70.860),
-        'Quinebaug': (42.100, -71.980),
-        'South Coastal': (41.660, -70.590),
-        'Taunton': (41.900, -71.100),
-        'Ten Mile': (41.980, -71.420),
-        'Ware': (42.270, -72.260),
+        'Blackstone': (42.13, -71.70),
+        'Boston Harbor (Proper)': (42.32, -71.00),
+        'Boston Harbor: Mystic': (42.44, -71.12),
+        'Boston Harbor: Neponset': (42.17, -71.15),
+        'Boston Harbor: Weymouth & Weir': (42.18, -70.94),
+        'Buzzards Bay': (41.72, -70.80),
+        'Cape Cod': (41.70, -70.25),
+        'Charles': (42.18, -71.32),
+        'Chicopee': (42.32, -72.20),
+        'Concord (SuAsCo)': (42.38, -71.50),
+        'Connecticut': (42.28, -72.61),
+        'Deerfield': (42.62, -72.80),
+        'Farmington': (42.12, -73.06),
+        'French': (42.13, -71.88),
+        'Housatonic': (42.28, -73.27),
+        'Hudson: Bashbish': (42.11, -73.47),
+        'Hudson: Hoosic': (42.67, -73.15),
+        'Hudson: Kinderhook': (42.49, -73.33),
+        'Ipswich': (42.62, -71.00),
+        'Islands': (41.36, -70.40),
+        'Merrimack': (42.76, -71.20),
+        'Millers': (42.60, -72.15),
+        'Mount Hope Bay (Shore)': (41.73, -71.17),
+        'Narragansett Bay (Shore)': (41.80, -71.31),
+        'Nashua': (42.48, -71.72),
+        'North Coastal': (42.58, -70.80),
+        'Parker': (42.76, -70.90),
+        'Quinebaug': (42.10, -72.10),
+        'Shawsheen': (42.60, -71.20),
+        'South Coastal': (42.07, -70.73),
+        'Taunton': (41.92, -71.05),
+        'Ten Mile': (41.94, -71.33),
+        'Westfield': (42.28, -72.88),
     }
 
-    ws_summary = (df_map[df_map['category'].isin(['4A', '4B', '4C', '5'])]
+    # Share with a TMDL is out of the units that need one (4A + 5, not 4C)
+    ws_summary = (df_map[df_map['category'].isin(['4A', '5'])]
                   .groupby('watershed')
                   .agg(n_impaired=('auId', 'count'), n_with_tmdl=('hasTmdl', 'sum'))
                   .reset_index())
+    missing = set(ws_summary['watershed']) - set(watershed_centroids)
+    if missing:
+        raise ValueError(f'No map position for watersheds: {sorted(missing)}')
 
     m = folium.Map(location=[42.15, -71.8], zoom_start=8, tiles='CartoDB positron')
     for _, row in ws_summary.iterrows():
-        coords = watershed_centroids.get(row['watershed'])
-        if coords is None:
-            continue
+        coords = watershed_centroids[row['watershed']]
         pct_tmdl = int(100 * row['n_with_tmdl'] / row['n_impaired']) if row['n_impaired'] > 0 else 0
         color = 'green' if pct_tmdl >= 50 else ('orange' if pct_tmdl >= 25 else 'red')
         folium.CircleMarker(
@@ -878,8 +949,8 @@ def generate_post_charts(engine):
             color=color, fill=True, fill_color=color, fill_opacity=0.6,
             popup=folium.Popup(
                 f"<b>{row['watershed']}</b><br>"
-                f"Impaired AUs: {int(row['n_impaired'])}<br>"
-                f"With TMDL: {int(row['n_with_tmdl'])} ({pct_tmdl}%)",
+                f"Impaired AUs that need a TMDL: {int(row['n_impaired'])}<br>"
+                f"TMDL completed: {int(row['n_with_tmdl'])} ({pct_tmdl}%)",
                 max_width=200,
             ),
             tooltip=row['watershed'],
@@ -891,8 +962,10 @@ def generate_post_charts(engine):
     # ── Bacterial impairment rate by pollution source category ────────────────
     print('Post chart: Bacterial impairment by source group...')
 
-    df_2022_src = df[df['reportingCycle'] == latest_cycle].copy()
+    df_2022_src = df[df['reportingCycle'] == latest_cycle]
     cso_wbs = set(mapping['waterbody303d'])
+    df_2022_src = df_2022_src[_cso_receiving(df_2022_src, mapping) |
+                              ~df_2022_src['waterbody'].isin(cso_wbs)].copy()
 
     # Classify each Not Supporting row by its dominant source type
     ns = df_2022_src[
@@ -964,7 +1037,7 @@ def generate_post_charts(engine):
     ]
 
     mychart = chartjs.chart(
-        'Bacterial Impairment Rate by Predominant Pollution Source (2022)',
+        'Bacterial Impairment Rate by Attributed Pollution Source (2022)',
         'Bar', 700, 440
     )
     mychart.set_labels(display_labels)
@@ -1010,7 +1083,7 @@ def generate_post_charts(engine):
     mychart.set_labels([str(c) for c in cycles])
     mychart.add_dataset(
         pct_still_waiting,
-        f'AUs first listed Category 5 in {earliest_cycle} still without a cleanup plan',
+        f'AUs first listed Category 5 in {earliest_cycle} that have never reached Category 4A (TMDL completed)',
         borderColor=f"'{RED}'",
         backgroundColor=f"'rgba(200,60,60,0.08)'",
         fill='true',
@@ -1018,7 +1091,7 @@ def generate_post_charts(engine):
     )
     mychart.set_params(
         js_inline=0,
-        ylabel='% still without TMDL',
+        ylabel='% never in Category 4A',
         xlabel='Reporting cycle',
         scale_begin_at_zero=1,
     )

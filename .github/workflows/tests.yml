@@ -51,7 +51,7 @@ jobs:
         run: pip install -r requirements-ci.txt
 
       - name: Run data check and fetch tests
-        run: pytest tests/test_data_checks.py -v
+        run: pytest tests/test_data_checks.py tests/test_ms4_clean.py -v
 
       - name: Build AMEND.db (no upload)
         working-directory: get_data

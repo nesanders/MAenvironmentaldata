@@ -74,17 +74,19 @@ No extraction failures in the current dataset.
 
 ## Municipality count breakdown
 
-The 316 municipalities in the report index differ from the 276 used in the analysis. Each filter stage is documented below.
+The 316 municipalities in the report index differ from the 241 used in the analysis. Each filter stage is documented below.
 
 | Stage | Reports | Municipalities | Notes |
 |---|---|---|---|
 | Report index (scraped) | 1,787 | 316 | Raw scraped EPA listing; un-normalized municipality names; all permittee types |
 | Extracted CSV | 1,787 | 440 | Unique raw municipality strings from AI extraction; higher count due to name variants ("Town of X", abbreviations) |
-| DB after normalization | 1,787 | 309 | After stripping "Town of"/"City of" prefix and uppercasing municipality names |
-| After MAR042 filter | 1,634 | 270 | Removes 39 institutional permittees: UMass campuses, military installations (Hanscom AFB, Camp Edwards, Fort Devens, USCG Cape Cod), DCAMM, and community colleges |
-| After low-confidence filter | 1,624 | 276 | Removes 11 reports (3 municipalities) with extraction confidence = `low`; these are listed in the Extraction failures section above |
+| DB after normalization | 1,787 | 280 | After removing "Town of"/"City of" and trailing state names, and assigning town sewer agencies to their town |
+| After institution filter | 1,612 | 241 | Removes institutional permittees: UMass campuses, military installations (Hanscom AFB, Camp Edwards, Fort Devens, USCG Cape Cod), DCAMM and other state agencies, state universities, and community colleges |
+| After low-confidence filter | 1,602 | 241 | Removes reports with extraction confidence = `low`; these are listed in the Extraction failures section above |
 
-The 276-municipality figure is what [the analysis]({{ site.baseurl }}/2026/04/24/ma-ms4-compliance.html) uses. The 40 excluded institutional permittees (permit prefix `MAR042`) are included in the raw download files but excluded from all municipal comparisons and dashboard charts.
+The 241-municipality figure is what [the analysis]({{ site.baseurl }}/2026/04/24/ma-ms4-compliance.html) uses. Institutional permittees are included in the raw download files but excluded from all municipal comparisons and dashboard charts.
+
+**Report year:** in the AMEND database, `report_year` is the fiscal year a report covers (FY2024 is July 2023 to June 2024). About 20 reports in the raw CSV give the year in which the period began instead; the database corrects these from the reporting period or the file name.
 
 ## Sample extracted data
 
