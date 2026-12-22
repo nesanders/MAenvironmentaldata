@@ -31,6 +31,7 @@ import os
 import subprocess
 import tarfile
 import tempfile
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import pandas as pd
@@ -99,6 +100,83 @@ def _restore_existing(name: str) -> pd.DataFrame:
     return pd.DataFrame()
 
 
+# ── Batch parsing (runs in worker processes) ──────────────────────────────────
+_WORKER = {}
+
+
+def _init_worker(manifest: dict, local: bool) -> None:
+    _WORKER.update(manifest=manifest, local=local)
+
+
+def _parse_batch(batch_uri: str):
+    """Parse every page of one archive batch.
+
+    Returns ({page filename: parsed page}, n pages not in the manifest), or None
+    if the batch could not be downloaded.
+    """
+    out, n_unmatched = {}, 0
+    with tempfile.TemporaryDirectory(dir='.') as tmp:
+        tmp = Path(tmp)
+        local_tar = Path(batch_uri) if _WORKER['local'] else tmp / 'batch.tar.gz'
+        if not _WORKER['local'] and os.system(f'gsutil -q cp {batch_uri} {local_tar}') != 0:
+            return None
+        with tarfile.open(local_tar) as tf:
+            for member in tf:
+                name = member.name.rsplit('/', 1)[-1]
+                if not member.isfile() or not name.endswith('.html'):
+                    continue
+                meta = _WORKER['manifest'].get(name)
+                if meta is None:
+                    n_unmatched += 1
+                    continue
+                html = tf.extractfile(member).read().decode('utf-8')
+                out[name] = _parse_page(html, *meta)
+    return out, n_unmatched
+
+
+def _parse_page(html: str, entity: str, year, ptype: str) -> dict:
+    """Extract every field from one archived page."""
+    year = int(year) if pd.notna(year) else None
+    soup = BeautifulSoup(html, 'html.parser')
+
+    if ptype == 'disclosure':
+        detail = g.parse_disclosure_detail(soup, year)
+        # The disclosure page's own registrant block is authoritative — `entity`
+        # here is just whichever Summary page's link first surfaced this disc_url
+        # in the manifest, which can be a different (but affiliated)
+        # lobbyist/entity than the one that actually filed it (see
+        # parse_disclosure_registrant()).
+        who = {'entity_name': detail.get('registrant_name') or entity, 'year': year}
+        period_end = detail.get('period_end')
+        return {
+            'type': 'disclosure',
+            'period': (who['entity_name'], period_end),
+            'employers': [{'entity_name': who['entity_name'], 'client_name': c['client_name'],
+                           'year': year, 'period_end': period_end, 'compensation': c['amount'],
+                           '_disc_reg_type': detail.get('registrant_type')}
+                          for c in detail['compensation']],
+            'bills': [{**who, 'period_end': period_end, **b} for b in detail['bills']],
+            'campaigns': [{**who, **cc} for cc in g.parse_campaign_contributions(soup)],
+            'expenses': [{**who, **ex} for ex in g.parse_expenses(soup)],
+            'expense_mismatches': g.expense_total_mismatches(soup),
+        }
+
+    meta = g.parse_summary(soup)
+    # Fill the registrant side: entity pages list lobbyists, individual pages
+    # list employing entities.
+    side = 'entity_name' if meta['reg_type'] == 'Lobbyist Entity' else 'lobbyist_name'
+    return {
+        'type': 'summary',
+        'registrant': (entity, year),
+        'reg_type': meta['reg_type'],
+        'superseded': {_sha1(o) + '.html': _sha1(n) + '.html'
+                       for o, n in meta['superseded'].items()},
+        'edges': [{'year': year, **e, side: entity} for e in g.parse_employment_edges(soup)],
+        'purposes': [{'entity_name': entity, 'year': year, **cp}
+                     for cp in g.parse_client_purposes(soup)],
+    }
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--limit-batches', type=int, default=None,
@@ -110,6 +188,8 @@ def main():
     ap.add_argument('--incremental', action='store_true',
                     help='Process only batches not in the GCS marker and merge into '
                          'existing CSVs (for weekly CI). Full mode rebuilds from scratch.')
+    ap.add_argument('--workers', type=int, default=os.cpu_count(),
+                    help='Batches parsed in parallel (default: one per CPU)')
     args = ap.parse_args()
 
     links = pd.read_csv(LINKS_PATH)
@@ -143,104 +223,63 @@ def main():
         print('No new batches — nothing to do (existing CSVs restored from GCS).')
         return
 
-    employers, bills, campaigns, edges, expenses, purposes = [], [], [], [], [], []
-    reg_by = {}  # (entity_name, year) -> reg_type, from summary pages
-    seen_disc, seen_summ = set(), set()  # avoid double-processing duplicate pages
+    # Pages archived more than once (summary pages are re-fetched all through a
+    # filing window) must take the NEWEST copy: the first one predates the filings,
+    # so its salaries and client amounts are all $0. Batch names sort by time, so a
+    # later batch's parse of a page replaces an earlier one.
+    pages = {}  # page filename -> parsed page (see _parse_batch)
     # Amendments: an earlier version of a filing is superseded by the newest one
     # (see g.parse_summary). Known from the links CSV (get_MA_lobbying.py stamps
-    # superseded_by) and from every archived copy of every summary page — a later
-    # copy lists amendments an earlier one predates, so take the union.
+    # superseded_by) and from every archived copy of every summary page.
     superseded = set()  # page filenames of stale versions
     replacing = set()   # page filenames of current versions that amend earlier ones
     if 'superseded_by' in links.columns:
         for old, new in links[['disc_url', 'superseded_by']].dropna().itertuples(index=False):
             superseded.add(_sha1(old) + '.html')
             replacing.add(_sha1(new) + '.html')
-    disc_period = {}  # page filename -> (registrant, period_end)
     n_pages = n_unmatched = 0
-
-    for i, batch_uri in enumerate(batches, 1):
-        with tempfile.TemporaryDirectory(dir='.') as tmp:
-            tmp = Path(tmp)
-            local_tar = tmp / 'batch.tar.gz'
-            if args.batches_dir:
-                local_tar = Path(batch_uri)
-            elif os.system(f'gsutil -q cp {batch_uri} {local_tar}') != 0:
-                print(f'  WARNING: failed to download {batch_uri}; skipping')
+    failed = set()  # batches that could not be downloaded; retried next run
+    with ProcessPoolExecutor(max_workers=args.workers, initializer=_init_worker,
+                             initargs=(manifest, args.batches_dir is not None)) as pool:
+        # map() yields in batch order, whichever worker finishes first
+        for i, result in enumerate(pool.map(_parse_batch, batches), 1):
+            if result is None:
+                print(f'::warning::Could not download {batches[i - 1]}; the next run will retry it')
+                failed.add(batches[i - 1].rsplit('/', 1)[-1])
                 continue
-            with tarfile.open(local_tar) as tf:
-                tf.extractall(tmp)
-            if not args.batches_dir:
-                local_tar.unlink()
-            html_files = list(tmp.rglob('*.html'))
-            for hf in html_files:
-                meta = manifest.get(hf.name)
-                if meta is None:
-                    n_unmatched += 1
-                    continue
-                entity, year, ptype = meta
-                year = int(year) if pd.notna(year) else None
-                soup = BeautifulSoup(hf.read_text(encoding='utf-8'), 'html.parser')
-                n_pages += 1
+            parsed, unmatched = result
+            n_unmatched += unmatched
+            n_pages += len(parsed)
+            for name, page in parsed.items():
+                for old, new in page.get('superseded', {}).items():
+                    superseded.add(old)
+                    replacing.add(new)
+                pages[name] = page
+            print(f'  [{i}/{len(batches)}] {n_pages:,} pages parsed ({len(pages):,} distinct)',
+                  flush=True)
+    if failed and not args.incremental:
+        # A full rebuild replaces the published files: never do that from part of the archive.
+        raise SystemExit(f'{len(failed)} batches could not be read; not replacing the CSVs')
 
-                if ptype == 'summary':
-                    # Before the duplicate check: every copy can add amendments.
-                    for old, new in g.parse_summary(soup)['superseded'].items():
-                        superseded.add(_sha1(old) + '.html')
-                        replacing.add(_sha1(new) + '.html')
-
-                if ptype == 'disclosure':
-                    if hf.name in seen_disc:
-                        continue
-                    seen_disc.add(hf.name)
-                    detail = g.parse_disclosure_detail(soup, year)
-                    # The disclosure page's own registrant block is authoritative —
-                    # `entity` here is just whichever Summary page's link first
-                    # surfaced this disc_url in the manifest, which can be a
-                    # different (but affiliated) lobbyist/entity than the one that
-                    # actually filed it (see parse_disclosure_registrant()).
-                    true_entity = detail.get('registrant_name') or entity
-                    period_end = detail.get('period_end')
-                    page = hf.name  # source page, to drop superseded versions later
-                    disc_period[page] = (true_entity, period_end)
-                    for c in detail['compensation']:
-                        employers.append({'entity_name': true_entity, 'client_name': c['client_name'],
-                                          'year': year, 'period_end': period_end,
-                                          'compensation': c['amount'],
-                                          '_disc_reg_type': detail.get('registrant_type'),
-                                          '_page': page})
-                    for b in detail['bills']:
-                        bills.append({'entity_name': true_entity, 'year': year,
-                                      'period_end': period_end, **b, '_page': page})
-                    for cc in g.parse_campaign_contributions(soup):
-                        campaigns.append({'entity_name': true_entity, 'year': year, **cc,
-                                          '_page': page})
-                    for ex in g.parse_expenses(soup):
-                        expenses.append({'entity_name': true_entity, 'year': year, **ex,
-                                         '_page': page})
-
-                elif ptype == 'summary':
-                    if hf.name in seen_summ:
-                        continue
-                    seen_summ.add(hf.name)
-                    meta_s = g.parse_summary(soup)
-                    reg_type = meta_s.get('reg_type')
-                    if reg_type:
-                        reg_by[(entity, year)] = reg_type
-                    for e in g.parse_employment_edges(soup):
-                        # Fill the registrant side: entity pages list lobbyists,
-                        # individual pages list employing entities.
-                        if reg_type == 'Lobbyist Entity':
-                            e['entity_name'] = entity
-                        else:
-                            e['lobbyist_name'] = entity
-                        edges.append({'year': year, **e})
-                    for cp in g.parse_client_purposes(soup):
-                        purposes.append({'entity_name': entity, 'year': year, **cp})
-
-        print(f'  [{i}/{len(batches)}] {n_pages:,} pages parsed '
-              f'({len(employers):,} comp, {len(bills):,} bills, {len(campaigns):,} contrib, '
-              f'{len(edges):,} edges, {len(expenses):,} exp)')
+    employers, bills, campaigns, edges, expenses, purposes = [], [], [], [], [], []
+    reg_by = {}       # (entity_name, year) -> reg_type, from summary pages
+    disc_period = {}  # page filename -> (registrant, period_end)
+    mismatches = []   # expense tables whose items don't add up to the portal's total
+    for name, page in pages.items():
+        if page['type'] == 'disclosure':
+            disc_period[name] = page['period']
+            for rows, key in ((employers, 'employers'), (bills, 'bills'),
+                              (campaigns, 'campaigns'), (expenses, 'expenses')):
+                rows.extend({**r, '_page': name} for r in page[key])
+            mismatches.extend((name, *m) for m in page['expense_mismatches'])
+        else:
+            if page['reg_type']:
+                reg_by[page['registrant']] = page['reg_type']
+            edges.extend(page['edges'])
+            purposes.extend(page['purposes'])
+    if mismatches:
+        print(f"::warning::{len(mismatches)} lobbying expense tables don't add up to the "
+              f"portal's own total (rows missed or misread?), e.g. {mismatches[:3]}")
 
     if n_unmatched:
         print(f'NOTE: {n_unmatched:,} archived pages had no manifest match '
@@ -331,7 +370,7 @@ def main():
         # Record processed batches so the next incremental run skips them.
         # Full mode (re)writes the marker with every batch; incremental appends.
         names = {b.rsplit('/', 1)[-1] for b in batches}
-        marker = (processed | names) if args.incremental else \
+        marker = (processed | names) - failed if args.incremental else \
                  {b.rsplit('/', 1)[-1] for b in all_batches}
         _save_processed(marker)
         print(f'  updated processed-batches marker ({len(marker)} batches)')

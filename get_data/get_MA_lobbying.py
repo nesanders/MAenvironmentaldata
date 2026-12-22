@@ -723,11 +723,45 @@ def parse_expenses(soup: BeautifulSoup) -> list[dict]:
     the first cell is a date and the last cell is the dollar amount.  We capture
     {expense_type, date, payee, description, amount} where payee is the second
     cell and description joins the remaining middle cells.
-    Returns rows only for entries with a parseable positive amount.
+    Returns rows only for entries with a parseable positive amount.  Each table's
+    total row is left out (see _split_expense_rows()); counting it as an expense
+    doubled every filing's expenses until Dec 2026.
     """
     out = []
+    for etype, items, _total in _split_expense_rows(soup):
+        for cells, amount in items:
+            out.append({
+                'expense_type': etype,
+                'date': cells[0],
+                'payee': cells[1] if len(cells) > 1 else '',
+                'description': ' '.join(c for c in cells[2:-1] if c),
+                'amount': amount,
+            })
+    return out
+
+
+def expense_total_mismatches(soup: BeautifulSoup) -> list[tuple[str, float, float]]:
+    """(expense_type, sum of parsed items, portal's own total) for every expense
+    table where the two differ: a sign that rows were missed or misread."""
+    out = []
+    for etype, items, total in _split_expense_rows(soup):
+        parsed = sum(amount for _, amount in items)
+        if total is not None and abs(parsed - total) >= 1:
+            out.append((etype, parsed, total))
+    return out
+
+
+def _split_expense_rows(soup: BeautifulSoup):
+    """Yield (expense_type, [(cells, amount), ...], total or None) per expense table.
+
+    The last row of each table is the portal's total. Its label varies by era
+    ("Total operating expenses", "Total amount", or nothing at all in 2005-2009),
+    so it is recognized by shape: every real item has a date or a payee, the total
+    has neither.
+    """
     for id_frag, etype in _EXPENSE_TYPES.items():
         for table in soup.find_all('table', id=lambda x, f=id_frag: x and f in (x or '')):
+            items, total = [], None
             for row in table.find_all('tr'):
                 cells = [td.get_text(strip=True) for td in row.find_all('td')]
                 if len(cells) < 3:
@@ -735,14 +769,11 @@ def parse_expenses(soup: BeautifulSoup) -> list[dict]:
                 amount = _parse_amount(cells[-1])
                 if not amount or amount <= 0:
                     continue  # header/placeholder, or blank $0 category template row
-                out.append({
-                    'expense_type': etype,
-                    'date': cells[0],
-                    'payee': cells[1] if len(cells) > 1 else '',
-                    'description': ' '.join(c for c in cells[2:-1] if c),
-                    'amount': amount,
-                })
-    return out
+                if not cells[0] and not cells[1]:
+                    total = amount
+                else:
+                    items.append((cells, amount))
+            yield etype, items, total
 
 
 def parse_salaries(soup: BeautifulSoup) -> list[dict]:
@@ -1149,15 +1180,17 @@ def main():
     if ARCHIVE_RAW:
         _flush_raw_batch()
 
+    # The date the portal was last checked, like the other ts_update files. It used
+    # to be written only when a run found new disclosures *and* reached the end.
+    with open(DATA_DIR / 'ts_update_MA_lobbying.yml', 'w') as f:
+        f.write('updated: ' + str(datetime.datetime.now()).split('.')[0] + '\n')
+
     if total_new_disc == 0:
         print('\nNo new disclosures found.')
         return
 
     print(f'\nFinal totals: {len(links_df)} links, {len(employers_df)} employer rows, '
           f'{len(bills_df)} bill rows')
-
-    with open(DATA_DIR / 'ts_update_MA_lobbying.yml', 'w') as f:
-        f.write('updated: ' + str(datetime.datetime.now()).split('.')[0] + '\n')
 
 
 if __name__ == '__main__':

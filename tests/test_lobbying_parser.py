@@ -177,6 +177,33 @@ def test_bills_key_separates_chambers():
     assert len(rows.drop_duplicates(subset=g.BILLS_KEY)) == 2
 
 
+# ── Expense tables: the portal's total row is a checksum, not an expense ──────
+
+@pytest.mark.parametrize("fix,total", [("2011e_disc", 207_375.00), ("2016e_disc", 213_378.00),
+                                       ("2020e_amended_disc_amendment", 11_241.25)])
+def test_expenses_leave_out_the_total_row(fix, total):
+    soup = _soup(fix)
+    items = g.parse_expenses(soup)
+    assert items and all(i["date"] or i["payee"] for i in items)
+    assert sum(i["amount"] for i in items) == pytest.approx(total)
+    assert g.expense_total_mismatches(soup) == []
+
+
+def _expense_table(rows):
+    body = "".join("<tr>" + "".join(f"<td>{c}</td>" for c in r) + "</tr>" for r in rows)
+    return bs4.BeautifulSoup(f'<table id="x_grdvMETExpenses_0">{body}</table>', "html.parser")
+
+
+def test_unlabelled_total_row_and_mismatch():
+    """2005-2009 pages leave the total's label blank; a missed row shows up as a
+    difference from the portal's total."""
+    ok = _expense_table([["2/16/05", "Travel", "R. Rio", "$271.25"], ["", "", "", "$271.25"]])
+    assert [i["amount"] for i in g.parse_expenses(ok)] == [271.25]
+    assert g.expense_total_mismatches(ok) == []
+    short = _expense_table([["2/16/05", "Travel", "R. Rio", "$271.25"], ["", "", "", "$300.00"]])
+    assert g.expense_total_mismatches(short) == [("meals_entertainment_travel", 271.25, 300.0)]
+
+
 # ── Archive reparse: supersession end to end ─────────────────────────────────
 
 SUMM_URL = "https://www.sec.state.ma.us/LobbyistPublicSearch/Summary.aspx?test=burke2020"
@@ -260,3 +287,43 @@ def test_reparse_incremental_replaces_amended_period(archive, monkeypatch):
     rp.main()
     # Burke's own H1 rows are replaced; another registrant's row is untouched.
     assert _penn(data) == [1.0, 15_000]
+
+
+def test_reparse_uses_the_newest_copy_of_a_page(archive, monkeypatch):
+    """Summary pages are re-archived all through a filing window. The first copy
+    predates the filings and shows $0 salaries; the newest one must win."""
+    import re
+    page = _html("2020e_amended_summ")
+    edges = g.parse_employment_edges(_soup("2020e_amended_summ"))
+    assert sum(e["salary"] or 0 for e in edges) > 0
+    before_filing = re.sub(r"\$[\d,]+\.\d\d", "$0.00", page)
+    batches = archive["data"].parent / "copies"
+    batches.mkdir()
+    name = f"{rp._sha1(archive['summ'])}.html"
+    for stamp, html in (("20200706", before_filing), ("20200920", page)):
+        src = batches / stamp
+        src.mkdir()
+        (src / name).write_text(html, encoding="utf-8")
+        with tarfile.open(batches / f"raw_html_batch_{stamp}.tar.gz", "w:gz") as tf:
+            tf.add(src, arcname="MA_lobbying_raw_html")
+    monkeypatch.setattr(sys, "argv", ["rp", "--batches-dir", str(batches)])
+    rp.main()
+    out = pd.read_csv(archive["data"] / "MA_lobbying_lobbyists.csv", index_col=0)
+    assert out.salary.sum() == pytest.approx(sum(e["salary"] or 0 for e in edges))
+
+
+def test_rebaseline_records_lower_counts_but_not_empty_files(tmp_path, monkeypatch):
+    """After a deliberate rebuild, fewer rows is correct; a nearly empty file is not."""
+    import validate_data as vd
+    stats = tmp_path / "data_stats.yml"
+    stats.write_text("x.csv: 50\nMA_lobbying_expenses.csv: 81991\n")
+    monkeypatch.setattr(vd, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(vd, "STATS_FILE", stats)
+    monkeypatch.setattr(vd, "DATASETS", {"MA_lobbying_expenses.csv": []})
+    csv_file = tmp_path / "MA_lobbying_expenses.csv"
+    csv_file.write_text("a\n" + "1\n" * 1500)
+    vd.rebaseline("MA_lobbying_")
+    assert vd.load_stats() == {"x.csv": {"rows": 50}, "MA_lobbying_expenses.csv": {"rows": 1500}}
+    csv_file.write_text("a\n1\n")
+    with pytest.raises(SystemExit):
+        vd.rebaseline("MA_lobbying_")

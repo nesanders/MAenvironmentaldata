@@ -3,8 +3,11 @@ name: Rebuild lobbying CSVs (manual)
 # Re-parses the whole raw-HTML archive (gs://openamend-data/raw_html/, ~1.5 GB,
 # ~100 batches) into the six MA_lobbying_*.csv files and uploads them to GCS,
 # replacing what the weekly incremental runs built up. Run it after a parser
-# change that should apply to past filings. The next weekly update then builds
-# the DB from the rebuilt CSVs (reparse --incremental restores them from GCS).
+# change that should apply to past filings. It then records the new row counts in
+# docs/data/data_stats.yml (a parser fix can legitimately remove rows, which
+# validate_data.py would reject) and merges that through a PR, like the weekly
+# run. The next weekly update builds the DB from the rebuilt CSVs; dispatch
+# "Weekly Update" to publish them right away.
 
 on:
   workflow_dispatch:
@@ -14,7 +17,8 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: read
+  contents: write       # to push the row-count branch
+  pull-requests: write  # to open and merge its PR
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
@@ -50,3 +54,25 @@ jobs:
         env:
           PYTHONUNBUFFERED: "1"
         run: python reparse_lobbying_archive.py
+
+      - name: Record the new row counts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd get_data && python validate_data.py --rebaseline MA_lobbying_)
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add docs/data/data_stats.yml
+          if git diff --staged --quiet; then
+            echo "Row counts unchanged."
+            exit 0
+          fi
+          BRANCH="auto/rebuild-lobbying-${GITHUB_RUN_ID}"
+          git checkout -b "$BRANCH"
+          git commit -m "Row counts after full lobbying rebuild"
+          git push origin "$BRANCH"
+          gh pr create --title "Row counts after full lobbying rebuild" \
+            --body "Written by rebuild-lobbying.yml after re-parsing the whole archive." \
+            --base main --head "$BRANCH"
+          gh pr merge "$BRANCH" --squash
+          git push origin --delete "$BRANCH" || echo "WARNING: could not delete $BRANCH"
