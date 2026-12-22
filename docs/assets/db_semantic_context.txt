@@ -1,5 +1,5 @@
 # AMEND Database Semantic Context
-Generated: 2026-12-18
+Generated: 2026-12-21
 
 ## Global Data Notes
 
@@ -212,7 +212,7 @@ Alabama	Amount from Federal Government	18374332	2015
 
 ---
 
-### EPARegion1_permits (4,529 rows)
+### EPARegion1_permits (4,530 rows)
 EPA Region 1 NPDES (water discharge) permit listings for MA facilities. Key fields: Facility_Name, Permit_Number, Date_of_Issuance, Watershed, State, Stage.
 
 ```sql
@@ -460,7 +460,7 @@ MOSES - Engineers/Scientists	MOSES - Engineers/Scientists (09)	DEPARTMENT OF ENV
 
 ---
 
-### MAEEADP_CSO (19,135 rows)
+### MAEEADP_CSO (19,198 rows)
 EEA Data Portal: Combined Sewer Overflow (CSO) and Sanitary Sewer Overflow (SSO) discharge incidents reported to MassDEP. Each row is one discharge event at a specific outfall. Key fields: waterBody, municipality, volumeOfEvent / volumnOfEvent (gallons), latitude/longitude, incidentDate, Year. IMPORTANT: Data spans June 2022 to present — years available: 2022, 2023, 2024, 2025, 2026. Do NOT assume data ends in an earlier year; always query the full range and check MAX(Year) if unsure.
 
 ```sql
@@ -501,7 +501,7 @@ aa1211f5-79ee-4cac-9951-bdf83e2ab388	22000141	2022-07-28 00:00:00	1:00	PM	Public
 
 ---
 
-### MAEEADP_DrinkingWater (170,911 rows)
+### MAEEADP_DrinkingWater (171,358 rows)
 EEA Data Portal: Annual drinking water quality monitoring results by water system. Key fields: Year, PWSName (public water system name), ContaminantGroup, Result.
 
 ```sql
@@ -523,7 +523,7 @@ Year	PWSName	ContaminantGroup	RaworFinished	Result
 
 ---
 
-### MAEEADP_Enforcement (56,395 rows)
+### MAEEADP_Enforcement (56,425 rows)
 EEA Data Portal: MassDEP enforcement actions against regulated entities, 1996–present. Each row is one action. Key fields: Town, Program, EnforcementType, PenaltyAssessed, FacilityId, FacilityName, EnforcementDate. Use with MAEEADP_Facility via FacilityId.
 
 ```sql
@@ -550,7 +550,7 @@ Id	Town	Program	EnforcementType	PenaltyAssessed	FacilityId	FacilityName	Enforcem
 
 ---
 
-### MAEEADP_Facility (53,850 rows)
+### MAEEADP_Facility (53,855 rows)
 EEA Data Portal: Regulated facilities tracked by MassDEP/EEA. Key fields: Id (joins to FacilityId in other tables), Town, FacilityType, FacilityName, Program, Active.
 
 ```sql
@@ -576,7 +576,7 @@ Id	StreetName	Town	FacilityType	FacilityName	Program	ProgramSpecificId	Active
 
 ---
 
-### MAEEADP_Inspection (85,253 rows)
+### MAEEADP_Inspection (85,270 rows)
 EEA Data Portal: MassDEP inspection records for regulated facilities. Key fields: Town, Program, FacilityId, FacilityName, InspectionType, InspectionDate.
 
 ```sql
@@ -936,7 +936,7 @@ year	lobbyist_name	entity_name	salary	entity_name_norm
 
 ---
 
-### MA_precipitation_daily (9,845 rows)
+### MA_precipitation_daily (9,852 rows)
 Daily precipitation averages across Massachusetts weather stations (NOAA ACIS). Key fields: date (YYYY-MM-DD), precip_in_avg (inches), n_stations.
 
 ```sql
