@@ -1,11 +1,11 @@
 {% raw  %}
 <html>
-<head><script src='https://cdn.jsdelivr.net/npm/chart.js@2.8.0/dist/Chart.bundle.min.js'></script></head>
+<head><script src='https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js'></script></head>
 <body>
 <div style="width:700px;height:480px;max-width:99%" class="chartjs">
 <canvas id="EPA303d_cso_bact_cdf" height="480" width="700"></canvas>
 <script>
-Chart.defaults.global.defaultFontSize = 12;
+Chart.defaults.font.size = 12;
 var chart_data = {
     type: 'scatter',
     data: {
@@ -18,11 +18,11 @@ var chart_data = {
                 showLine: true,
                 pointRadius: 0,
                 borderWidth: 2.5,
-                lineTension: 0
+                tension: 0
             },
             {
                 label: 'CSO-receiving waterways (n=34)',
-                data: [{"x": 0.0294, "y": 0.25, "wbname": "Deerfield River", "nbact": 1, "nassessed": 4}, {"x": 0.0588, "y": 0.3333, "wbname": "Housatonic River", "nbact": 1, "nassessed": 3}, {"x": 0.0882, "y": 0.3333, "wbname": "Ware River", "nbact": 2, "nassessed": 6}, {"x": 0.1176, "y": 0.4, "wbname": "Quinebaug River", "nbact": 2, "nassessed": 5}, {"x": 0.1471, "y": 0.4, "wbname": "Nashua River", "nbact": 2, "nassessed": 5}, {"x": 0.1765, "y": 0.5385, "wbname": "Little River", "nbact": 7, "nassessed": 13}, {"x": 0.2059, "y": 0.6, "wbname": "Connecticut River", "nbact": 3, "nassessed": 5}, {"x": 0.2353, "y": 0.6667, "wbname": "Alewife Brook", "nbact": 2, "nassessed": 3}, {"x": 0.2647, "y": 0.6667, "wbname": "Ten Mile River", "nbact": 2, "nassessed": 3}, {"x": 0.2941, "y": 0.6667, "wbname": "Charles River", "nbact": 6, "nassessed": 9}, {"x": 0.3235, "y": 0.6923, "wbname": "Mill River", "nbact": 9, "nassessed": 13}, {"x": 0.3529, "y": 0.7273, "wbname": "Beaver Brook", "nbact": 8, "nassessed": 11}, {"x": 0.3824, "y": 0.75, "wbname": "Chicopee River", "nbact": 3, "nassessed": 4}, {"x": 0.4118, "y": 0.8571, "wbname": "Assabet River", "nbact": 6, "nassessed": 7}, {"x": 0.4412, "y": 0.8571, "wbname": "Merrimack River", "nbact": 6, "nassessed": 7}, {"x": 0.4706, "y": 1.0, "wbname": "Boston Inner Harbor", "nbact": 1, "nassessed": 1}, {"x": 0.5, "y": 1.0, "wbname": "French Stream", "nbact": 1, "nassessed": 1}, {"x": 0.5294, "y": 1.0, "wbname": "Concord River", "nbact": 3, "nassessed": 3}, {"x": 0.5588, "y": 1.0, "wbname": "Clarks Cove", "nbact": 1, "nassessed": 1}, {"x": 0.5882, "y": 1.0, "wbname": "Chelsea River", "nbact": 1, "nassessed": 1}, {"x": 0.6176, "y": 1.0, "wbname": "Mount Hope Bay", "nbact": 2, "nassessed": 2}, {"x": 0.6471, "y": 1.0, "wbname": "Muddy River", "nbact": 1, "nassessed": 1}, {"x": 0.6765, "y": 1.0, "wbname": "Mystic River", "nbact": 2, "nassessed": 2}, {"x": 0.7059, "y": 1.0, "wbname": "Lynn Harbor", "nbact": 2, "nassessed": 2}, {"x": 0.7353, "y": 1.0, "wbname": "Nahant Bay", "nbact": 1, "nassessed": 1}, {"x": 0.7647, "y": 1.0, "wbname": "New Bedford Inner Harbor", "nbact": 1, "nassessed": 1}, {"x": 0.7941, "y": 1.0, "wbname": "Outer New Bedford Harbor", "nbact": 1, "nassessed": 1}, {"x": 0.8235, "y": 1.0, "wbname": "North Nashua River", "nbact": 4, "nassessed": 4}, {"x": 0.8529, "y": 1.0, "wbname": "Quequechan River", "nbact": 1, "nassessed": 1}, {"x": 0.8824, "y": 1.0, "wbname": "Salem Sound", "nbact": 2, "nassessed": 2}, {"x": 0.9118, "y": 1.0, "wbname": "Blackstone River", "nbact": 4, "nassessed": 4}, {"x": 0.9412, "y": 1.0, "wbname": "Acushnet River", "nbact": 3, "nassessed": 3}, {"x": 0.9706, "y": 1.0, "wbname": "Taunton River", "nbact": 4, "nassessed": 4}, {"x": 1.0, "y": 1.0, "wbname": "Saugus River", "nbact": 4, "nassessed": 4}],
+                data: [{"x": 0.0294, "y": 0.25, "wbname": "Deerfield River", "nbact": 1, "nassessed": 4}, {"x": 0.0588, "y": 0.3333, "wbname": "Housatonic River", "nbact": 1, "nassessed": 3}, {"x": 0.0882, "y": 0.3333, "wbname": "Ware River", "nbact": 2, "nassessed": 6}, {"x": 0.1176, "y": 0.4, "wbname": "Quinebaug River", "nbact": 2, "nassessed": 5}, {"x": 0.1471, "y": 0.4, "wbname": "Nashua River", "nbact": 2, "nassessed": 5}, {"x": 0.1765, "y": 0.6, "wbname": "Connecticut River", "nbact": 3, "nassessed": 5}, {"x": 0.2059, "y": 0.6667, "wbname": "Ten Mile River", "nbact": 2, "nassessed": 3}, {"x": 0.2353, "y": 0.6667, "wbname": "Charles River", "nbact": 6, "nassessed": 9}, {"x": 0.2647, "y": 0.75, "wbname": "Chicopee River", "nbact": 3, "nassessed": 4}, {"x": 0.2941, "y": 0.8571, "wbname": "Assabet River", "nbact": 6, "nassessed": 7}, {"x": 0.3235, "y": 0.8571, "wbname": "Merrimack River", "nbact": 6, "nassessed": 7}, {"x": 0.3529, "y": 1.0, "wbname": "Chelsea River", "nbact": 1, "nassessed": 1}, {"x": 0.3824, "y": 1.0, "wbname": "Concord River", "nbact": 3, "nassessed": 3}, {"x": 0.4118, "y": 1.0, "wbname": "Boston Inner Harbor", "nbact": 1, "nassessed": 1}, {"x": 0.4412, "y": 1.0, "wbname": "Blackstone River", "nbact": 4, "nassessed": 4}, {"x": 0.4706, "y": 1.0, "wbname": "Beaver Brook", "nbact": 1, "nassessed": 1}, {"x": 0.5, "y": 1.0, "wbname": "Little River", "nbact": 1, "nassessed": 1}, {"x": 0.5294, "y": 1.0, "wbname": "French Stream", "nbact": 1, "nassessed": 1}, {"x": 0.5588, "y": 1.0, "wbname": "Clarks Cove", "nbact": 1, "nassessed": 1}, {"x": 0.5882, "y": 1.0, "wbname": "Mill River", "nbact": 1, "nassessed": 1}, {"x": 0.6176, "y": 1.0, "wbname": "Mount Hope Bay", "nbact": 2, "nassessed": 2}, {"x": 0.6471, "y": 1.0, "wbname": "Muddy River", "nbact": 1, "nassessed": 1}, {"x": 0.6765, "y": 1.0, "wbname": "Mystic River", "nbact": 2, "nassessed": 2}, {"x": 0.7059, "y": 1.0, "wbname": "Lynn Harbor", "nbact": 2, "nassessed": 2}, {"x": 0.7353, "y": 1.0, "wbname": "Nahant Bay", "nbact": 1, "nassessed": 1}, {"x": 0.7647, "y": 1.0, "wbname": "New Bedford Inner Harbor", "nbact": 1, "nassessed": 1}, {"x": 0.7941, "y": 1.0, "wbname": "Outer New Bedford Harbor", "nbact": 1, "nassessed": 1}, {"x": 0.8235, "y": 1.0, "wbname": "North Nashua River", "nbact": 4, "nassessed": 4}, {"x": 0.8529, "y": 1.0, "wbname": "Quequechan River", "nbact": 1, "nassessed": 1}, {"x": 0.8824, "y": 1.0, "wbname": "Salem Sound", "nbact": 2, "nassessed": 2}, {"x": 0.9118, "y": 1.0, "wbname": "Alewife Brook", "nbact": 1, "nassessed": 1}, {"x": 0.9412, "y": 1.0, "wbname": "Acushnet River", "nbact": 3, "nassessed": 3}, {"x": 0.9706, "y": 1.0, "wbname": "Taunton River", "nbact": 4, "nassessed": 4}, {"x": 1.0, "y": 1.0, "wbname": "Saugus River", "nbact": 4, "nassessed": 4}],
                 borderColor: 'rgba(200,60,60,0.85)',
                 backgroundColor: 'rgba(200,60,60,0.8)',
                 showLine: true,
@@ -30,40 +30,45 @@ var chart_data = {
                 pointRadius: 5,
                 pointHoverRadius: 7,
                 borderWidth: 2,
-                lineTension: 0
+                tension: 0
             }
         ]
     },
     options: {
         scales: {
-            xAxes: [{
+            x: {
                 type: 'linear',
-                ticks: { min: 0, max: 1, callback: function(v) { return (v*100)+'%'; } },
-                scaleLabel: {
+                min: 0,
+                max: 1,
+                title: {
                     display: true,
-                    labelString: 'Waterways ranked by bacterial impairment fraction (percentile)'
-                }
-            }],
-            yAxes: [{
-                ticks: { min: 0, max: 1, callback: function(v) { return (v*100)+'%'; } },
-                scaleLabel: {
+                    text: 'Waterways ranked by bacterial impairment fraction (percentile)'
+                },
+                ticks: { callback: function(v) { return (v*100)+'%'; } }
+            },
+            y: {
+                min: 0,
+                max: 1,
+                title: {
                     display: true,
-                    labelString: 'Fraction of assessed AUs with bacterial impairment'
-                }
-            }]
+                    text: 'Fraction of assessed AUs with bacterial impairment'
+                },
+                ticks: { callback: function(v) { return (v*100)+'%'; } }
+            }
         },
-        legend: { display: true },
-        tooltips: {
-            bodyFontSize: 11,
-            callbacks: {
-                label: function(item, data) {
-                    var ds = data.datasets[item.datasetIndex];
-                    var pt = ds.data[item.index];
-                    if (pt.wbname !== undefined) {
-                        return pt.wbname + ' — ' + pt.nbact + '/' + pt.nassessed
-                               + ' assessed AUs (' + (pt.x*100).toFixed(0) + '% bacterial)';
+        plugins: {
+            legend: { display: true },
+            tooltip: {
+                bodyFont: { size: 11 },
+                callbacks: {
+                    label: function(context) {
+                        var pt = context.raw;
+                        if (pt.wbname !== undefined) {
+                            return pt.wbname + ' — ' + pt.nbact + '/' + pt.nassessed
+                                   + ' assessed AUs (' + (pt.x*100).toFixed(0) + '% bacterial)';
+                        }
+                        return (pt.x*100).toFixed(0) + '% bacterial impairment';
                     }
-                    return (pt.x*100).toFixed(0) + '% bacterial impairment';
                 }
             }
         }

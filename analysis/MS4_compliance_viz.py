@@ -24,6 +24,9 @@ import pandas as pd
 from sqlalchemy import create_engine
 import chartjs
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'get_data'))
+from ms4_clean import is_institution
+
 # ─── colours ──────────────────────────────────────────────────────────────────
 BLUE   = 'rgba(54, 110, 179, 0.85)'
 RED    = 'rgba(200, 60, 60, 0.85)'
@@ -52,24 +55,62 @@ def _load_ms4(engine):
     )
     # Exclude non-traditional MS4s (MAR042 prefix — institutional permittees)
     df = df[~df['permit_number'].fillna('').str.startswith('MAR042')]
+    df = df[~df['municipality_normalized'].map(is_institution)].copy()
     df['report_year'] = pd.to_numeric(df['report_year'], errors='coerce')
+    # Leave out a new year until most towns have filed: one early report would
+    # otherwise chart as "275 municipalities did not file"
+    n_by_year = df.groupby('report_year')['municipality_normalized'].nunique()
+    df = df[df['report_year'].isin(n_by_year[n_by_year >= 0.5 * n_by_year.max()].index)]
     return df
 
 
-def _write_facts(df, tmdl):
-    n_reports = len(df)
-    n_munis = df['municipality_normalized'].nunique()
-    total_illicit = int(df['mcm3_illicit_found'].sum(skipna=True))
-    total_eliminated = int(df['mcm3_illicit_eliminated'].sum(skipna=True))
-    n_tmdl_quantitative = int(
-        tmdl[tmdl['reduction_achieved_lbs_per_year'].notna()]['municipality'].nunique()
-    )
+def _cso_municipalities(engine):
+    return set(pd.read_sql_query(
+        "SELECT DISTINCT municipality FROM MAEEADP_CSO WHERE eventType LIKE 'CSO%'",
+        engine,
+    )['municipality'].dropna().str.upper())
+
+
+def _write_facts(df, tmdl, cso_munis):
+    """Write the numbers quoted in the analysis post.
+
+    Illicit discharge totals use only reports that count the current period.
+    Adding up reports that count "since the permit began" would count the same
+    discharges again every year.
+    """
+    cp = df[(df['mcm3_count_type'] == 'current_period') & df['mcm3_illicit_found'].notna()]
+    per_muni = cp.groupby('municipality_normalized')['mcm3_illicit_found'].sum()
+    in_cso = per_muni.index.isin(cso_munis)
+    q = tmdl[tmdl['source_url'].isin(df['source_url'])
+             & (tmdl['reduction_achieved_lbs_per_year'] > 0)]
+    q_phos = q[q['pollutant'] == 'Phosphorus']
+    years = df['report_year'].dropna().astype(int)
+    facts = {
+        'n_reports': len(df),
+        'n_municipalities': df['municipality_normalized'].nunique(),
+        'first_year': years.min(),
+        'last_year': years.max(),
+        'total_illicit_found': int(cp['mcm3_illicit_found'].sum()),
+        'total_illicit_eliminated': int(cp['mcm3_illicit_eliminated'].sum()),
+        'n_municipalities_current_period': len(per_muni),
+        'pct_reports_cumulative': round(
+            100 * (df['mcm3_count_type'] == 'cumulative_since_permit_start').mean()),
+        'n_cso_municipalities': int(in_cso.sum()),
+        'cso_illicit_found': int(per_muni[in_cso].sum()),
+        'cso_illicit_found_mean': round(per_muni[in_cso].mean(), 1),
+        'cso_illicit_found_median': round(per_muni[in_cso].median(), 1),
+        'n_noncso_municipalities': int((~in_cso).sum()),
+        'noncso_illicit_found': int(per_muni[~in_cso].sum()),
+        'noncso_illicit_found_mean': round(per_muni[~in_cso].mean(), 1),
+        'noncso_illicit_found_median': round(per_muni[~in_cso].median(), 1),
+        'n_municipalities_tmdl_quantitative': q['municipality_normalized'].nunique(),
+        'n_municipalities_tmdl_phosphorus': q_phos['municipality_normalized'].nunique(),
+    }
+    for col in ('mcm3_outfalls_total', 'mcm5_sites_inspected',
+                'system_mapping_pct_complete', 'mcm2_activities_count'):
+        facts[f'pct_null_{col}'] = round(100 * df[col].isna().mean())
     with open(FACTS_YML, 'w') as f:
-        f.write(f'n_reports: {n_reports}\n')
-        f.write(f'n_municipalities: {n_munis}\n')
-        f.write(f'total_illicit_found: {total_illicit}\n')
-        f.write(f'total_illicit_eliminated: {total_eliminated}\n')
-        f.write(f'n_municipalities_tmdl_quantitative: {n_tmdl_quantitative}\n')
+        f.writelines(f'{k}: {v}\n' for k, v in facts.items())
     print(f'Facts written to {FACTS_YML}')
 
 
@@ -88,7 +129,7 @@ def generate_charts(engine, prefix=''):
     df = _load_ms4(engine)
     tmdl = pd.read_sql_query('SELECT * FROM MS4_TMDL', engine)
 
-    _write_facts(df, tmdl)
+    _write_facts(df, tmdl, _cso_municipalities(engine))
 
     years = sorted(df['report_year'].dropna().astype(int).unique())
     year_labels = _year_labels(years)
@@ -96,11 +137,11 @@ def generate_charts(engine, prefix=''):
     # ── 1. Participation rate: fraction of municipalities active per MCM ────────
     print('Chart 1: Participation rate...')
 
-    n_munis_per_year = {y: df[df['report_year'] == y]['municipality_normalized'].nunique() for y in years}
     df_period = df[df['mcm3_count_type'] == 'current_period']
 
     participation_metrics = [
-        ('MCM3 Outfall Screening',    df_period, 'mcm3_outfalls_screened'),
+        # Denominator is the same group: municipalities whose counts are for the year
+        ('MCM3 Outfall Screening (current-period reporters)', df_period, 'mcm3_outfalls_screened'),
         ('MCM4 Construction Inspections', df,     'mcm4_sites_inspected'),
         ('MCM6 Facility Inspections', df,          'mcm6_facilities_inspected'),
     ]
@@ -115,7 +156,8 @@ def generate_charts(engine, prefix=''):
     for (label, src, col), color in zip(participation_metrics, colors):
         vals = [
             round(100 * (src[(src['report_year'] == y) & (src[col].fillna(0) > 0)]
-                         ['municipality_normalized'].nunique()) / max(n_munis_per_year[y], 1), 1)
+                         ['municipality_normalized'].nunique())
+                  / max(src[src['report_year'] == y]['municipality_normalized'].nunique(), 1), 1)
             for y in years
         ]
         mychart.add_dataset(
@@ -223,7 +265,7 @@ def generate_post_charts(engine):
     # ── 4. MCM3 outfall screening rate: bracket stacked bar ──────────────────────
     print('Chart 4: MCM3 screening rate...')
 
-    n_total = df['municipality_normalized'].nunique()  # 276 regulated municipalities
+    n_total = df['municipality_normalized'].nunique()  # municipalities with at least one usable report
     n_any_report = {
         y: df[df['report_year'] == y]['municipality_normalized'].nunique()
         for y in years
@@ -274,7 +316,7 @@ def generate_post_charts(engine):
     # Did not file an annual report at all
     no_report_vals = [n_total - n_any_report[y] for y in years]
     mychart.add_dataset(
-        no_report_vals, 'No annual report filed',
+        no_report_vals, 'No usable annual report',
         backgroundColor="'rgba(120,120,120,0.4)'",
     )
 
@@ -347,10 +389,7 @@ def generate_post_charts(engine):
     # ── 5. IDDE in CSO municipalities: stacked bar by municipality ────────────
     print('Chart 5: IDDE vs CSO municipalities...')
 
-    cso_munis = set(pd.read_sql_query(
-        "SELECT DISTINCT municipality FROM MAEEADP_CSO WHERE eventType LIKE 'CSO%'",
-        engine,
-    )['municipality'].str.upper())
+    cso_munis = _cso_municipalities(engine)
 
     df_cp = df[df['mcm3_count_type'] == 'current_period'].copy()
     df_cp_cso = df_cp[df_cp['municipality_normalized'].isin(cso_munis)].copy()

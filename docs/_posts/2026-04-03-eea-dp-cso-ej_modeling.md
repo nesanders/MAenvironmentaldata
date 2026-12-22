@@ -1,10 +1,10 @@
 ---
 layout: post
-title: Modeling diagnostics for "Three years of MA sewage pollution data"
+title: "(DRAFT) Modeling diagnostics for 'Three and a half years of MA sewage pollution data'"
 ancillary: 1
 ---
 
-This page provides modeling diagnostics for the analysis presented in ["Three years of MA sewage pollution data: trends, rainfall, and persistent environmental justice disparities"]({% post_url 2026-04-03-eea-dp-cso-ej %}). For an explanation of the statistical methodologies underlying the analysis, see ["Data analysis methodology for 'Environmental justice implications of CSO outfall distribution'"]({% post_url 2019-03-23-necir-cso-ej_modeling %}).
+This page provides modeling diagnostics for the analysis presented in ["Three and a half years of MA sewage pollution data: trends, rainfall, and persistent environmental justice disparities"]({% post_url 2026-04-03-eea-dp-cso-ej %}). For an explanation of the statistical methodologies underlying the analysis, see ["Data analysis methodology for 'Environmental justice implications of CSO outfall distribution'"]({% post_url 2019-03-23-necir-cso-ej_modeling %}).
 
 The plots below illustrate the functional form of the fitted model for each EJ indicator for the models fit to data from 2022 through 2025.  A sample of random draws from the Markov Chain posterior are shown in red.  The actual watershed data points are shown in blue, colored according to the watershed population used to weight the model fit.
 
@@ -18,9 +18,9 @@ To assess whether EJ disparities are stable across the entire 2022–2025 period
 
 {% include /charts/MAEEADP_through_2025_ej_posterior_distributions.html %}
 
-**Interpretation:** Each box-and-whisker plot shows the posterior distribution of 2^β for one EJ indicator and one analysis period (annual or overall). The horizontal line inside the box is the posterior median; the box shows the middle 50% of samples; and the whiskers extend to show the full range. Larger boxes indicate higher posterior uncertainty. The "overall" estimate pools all discharge data from 2022–2025 and provides a single best estimate of the EJ correlation magnitude across the full period. The annual estimates show that the correlation is remarkably consistent year-to-year: minority population and income disparities are present in every year, and linguistic isolation disparities, while somewhat variable, remain statistically significant.
+**Interpretation:** Each box-and-whisker plot shows the posterior distribution of 2^β for one EJ indicator and one analysis period (annual or overall). The horizontal line inside the box is the posterior median; the box shows the middle 50% of samples; and the whiskers extend up to 1.5 times the height of the box, with more extreme samples shown as points. Larger boxes indicate higher posterior uncertainty. The "overall" estimate pools all discharge data from 2022–2025 and provides a single best estimate of the EJ correlation magnitude across the full period. The annual estimates are consistent year-to-year: for all three indicators, the 90% interval lies above 1 in every year. The linguistic isolation estimates have the longest upper tails, so their upper bounds are the least certain.
 
-The 90th percentile posterior (confidence) intervals of the **overall** estimates are quoted in the main analysis page.
+The main analysis page quotes 90% posterior intervals (the 5th to 95th percentile of samples). Its overall figures come from the models illustrated at the top of this page. The "overall" boxes in the plot above are a separate fit to the same period and differ slightly, for example 4.8 rather than 4.1 for minority population share, well within the uncertainty of either. All models include watersheds with no reported discharge, as zeros.
 
 
 ---

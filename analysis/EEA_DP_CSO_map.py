@@ -120,6 +120,19 @@ class CSOAnalysisEEADP(CSOAnalysis):
         
         return data_cso_trans
 
+    def _load_reports(self) -> pd.DataFrame:
+        """All reports of the chosen type, from the first one through `cso_data_end`.
+
+        Without the end date, a chart for a closed period such as `through_2025`
+        changes whenever it is regenerated with newer data.
+        """
+        df_all = pd.read_sql_query(self.EEA_DP_CSO_QUERY, get_engine())
+        df_all['incidentDate'] = pd.to_datetime(df_all['incidentDate'])
+        return df_all[
+            (df_all['reporterClass'] == self.pick_report_type)
+            & (df_all['incidentDate'] < pd.Timestamp(self.cso_data_end) + pd.Timedelta(days=1))
+        ].copy()
+
     def transform_data_cso(self, data_cso: pd.DataFrame) -> pd.DataFrame:
         """Transform the loaded MA EEA DP CSO data by aggregating results over outfalls.
         """
@@ -395,10 +408,7 @@ class CSOAnalysisEEADP(CSOAnalysis):
             .rename('heavy_rain_days')
         )
 
-        disk_engine = get_engine()
-        df_all = pd.read_sql_query(self.EEA_DP_CSO_QUERY, disk_engine)
-        df_all['incidentDate'] = pd.to_datetime(df_all['incidentDate'])
-        df_all = df_all[df_all['reporterClass'] == self.pick_report_type]
+        df_all = self._load_reports()
         df_all['cal_year'] = df_all['incidentDate'].dt.year
         year_months = df_all.groupby('cal_year')['incidentDate'].apply(lambda x: x.dt.month.nunique())
         full_years = year_months[year_months >= 6].index
@@ -461,10 +471,7 @@ class CSOAnalysisEEADP(CSOAnalysis):
             outpath_count = f'../docs/_includes/charts/{self.output_slug}_annual_count.html'
 
         print('Making annual volume and count trend charts')
-        disk_engine = get_engine()
-        df_all = pd.read_sql_query(self.EEA_DP_CSO_QUERY, disk_engine)
-        df_all['incidentDate'] = pd.to_datetime(df_all['incidentDate'])
-        df_all = df_all[df_all['reporterClass'] == self.pick_report_type]
+        df_all = self._load_reports()
         df_all['cal_year'] = df_all['incidentDate'].dt.year
         # Drop partial current year (< 6 full months of data in a year)
         year_months = df_all.groupby('cal_year')['incidentDate'].apply(lambda x: x.dt.month.nunique())
@@ -519,10 +526,7 @@ class CSOAnalysisEEADP(CSOAnalysis):
             outpath = f'../docs/_includes/charts/{self.output_slug}_annual_volume_by_operator.html'
 
         print('Making annual volume by operator trend chart')
-        disk_engine = get_engine()
-        df_all = pd.read_sql_query(self.EEA_DP_CSO_QUERY, disk_engine)
-        df_all['incidentDate'] = pd.to_datetime(df_all['incidentDate'])
-        df_all = df_all[df_all['reporterClass'] == self.pick_report_type]
+        df_all = self._load_reports()
         df_all['cal_year'] = df_all['incidentDate'].dt.year
         year_months = df_all.groupby('cal_year')['incidentDate'].apply(lambda x: x.dt.month.nunique())
         full_years = sorted(year_months[year_months >= 6].index)
@@ -611,10 +615,7 @@ class CSOAnalysisEEADP(CSOAnalysis):
             .rename('prior_rain_in')
         )
 
-        disk_engine = get_engine()
-        df_all = pd.read_sql_query(self.EEA_DP_CSO_QUERY, disk_engine)
-        df_all['incidentDate'] = pd.to_datetime(df_all['incidentDate'])
-        df_all = df_all[df_all['reporterClass'] == self.pick_report_type]
+        df_all = self._load_reports()
         df_all['type_group'] = df_all['eventType'].map(self.EVENT_TYPE_GROUPS).fillna('Other')
 
         return prior_rain, df_all
@@ -1360,10 +1361,7 @@ class CSOAnalysisEEADP(CSOAnalysis):
         ws_pop = data_egs.groupby('Watershed')['ACSTOTPOP'].sum()
 
         # ── Load raw CSO data ───────────────────────────────────────────────────
-        disk_engine = get_engine()
-        df_all = pd.read_sql_query(self.EEA_DP_CSO_QUERY, disk_engine)
-        df_all['incidentDate'] = pd.to_datetime(df_all['incidentDate'])
-        df_all = df_all[df_all['reporterClass'] == self.pick_report_type]
+        df_all = self._load_reports()
         df_all['cal_year'] = df_all['incidentDate'].dt.year
         df_all['cso_id'] = df_all['outfallId']
         df_all['GEOID'] = df_all['cso_id'].map(cso_geoid)
@@ -1391,10 +1389,9 @@ class CSOAnalysisEEADP(CSOAnalysis):
 
             for col, col_label in EJ_VARS:
                 print(f'  Fitting Stan model: {col} / {year}')
-                ws_list = [
-                    ws for ws in ws_ej.index
-                    if ws in ws_discharge_yr.index and ws in ws_pop.index
-                ]
+                # Keep watersheds without any discharge, as zeros (the same as
+                # fit_stan_model). Leaving them out selects on the outcome.
+                ws_list = [ws for ws in ws_ej.index if ws in ws_pop.index]
                 x = ws_ej.loc[ws_list, col].values.astype(float)
                 y = ws_discharge_yr.reindex(ws_list).fillna(0).values.astype(float)
                 pop = ws_pop.reindex(ws_list).fillna(1).values.astype(float)
@@ -1409,7 +1406,7 @@ class CSOAnalysisEEADP(CSOAnalysis):
                     'p': (pop / np.mean(pop)).tolist(),
                 }
                 sm = pystan.build(stan_code, data=stan_dat)
-                fit = sm.sample(num_samples=1000, num_chains=4)
+                fit = sm.sample(num_samples=1000, num_chains=10)
                 fit_par = fit.to_frame()
 
                 ph = 2 ** fit_par['beta']
@@ -1420,16 +1417,13 @@ class CSOAnalysisEEADP(CSOAnalysis):
                 }
                 all_fits[col][year] = fit_par['beta'].values
 
-        # ── Fit overall model on all analysis_years data combined ────────────────
-        df_all_years = df_all[df_all['cal_year'].isin(analysis_years)]
+        # ── Fit overall model on the whole period, including the partial first year ─
+        df_all_years = df_all
         ws_discharge_all = df_all_years.groupby('Watershed')['volumnOfEvent'].sum() / 1e6
 
         for col, col_label in EJ_VARS:
             print(f'  Fitting Stan model (overall): {col}')
-            ws_list = [
-                ws for ws in ws_ej.index
-                if ws in ws_discharge_all.index and ws in ws_pop.index
-            ]
+            ws_list = [ws for ws in ws_ej.index if ws in ws_pop.index]
             x = ws_ej.loc[ws_list, col].values.astype(float)
             y = ws_discharge_all.reindex(ws_list).fillna(0).values.astype(float)
             pop = ws_pop.reindex(ws_list).fillna(1).values.astype(float)
@@ -1444,7 +1438,7 @@ class CSOAnalysisEEADP(CSOAnalysis):
                 'p': (pop / np.mean(pop)).tolist(),
             }
             sm = pystan.build(stan_code, data=stan_dat)
-            fit = sm.sample(num_samples=1000, num_chains=4)
+            fit = sm.sample(num_samples=1000, num_chains=10)
             fit_par = fit.to_frame()
 
             ph = 2 ** fit_par['beta']
@@ -1457,11 +1451,12 @@ class CSOAnalysisEEADP(CSOAnalysis):
 
         # ── Write facts YAML ────────────────────────────────────────────────────
         with open(self.fact_file, 'a') as f:
-            # Overall estimates (correspond to NECIR's depend_cso_*_Watershed format)
+            # A second fit of the pooled model, under its own key: run_analysis() already
+            # wrote depend_cso_*_Watershed, and a repeated YAML key silently wins
             for col, _ in EJ_VARS:
                 vals = overall_results[col]
                 f.write(
-                    f'depend_cso_{col}_Watershed: '
+                    f'pooled_ej_{col}: '
                     f'{vals["median"]:.1f} times '
                     f'(90% CI {vals["p5"]:.1f}\u2013{vals["p95"]:.1f})\n'
                 )

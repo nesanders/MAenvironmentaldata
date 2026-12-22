@@ -215,14 +215,14 @@ The 2024/2026 cycle is currently in draft. AMEND checks MassGIS weekly and flags
 published cycle for addition to the dashboard. Because cycles are released biennially, no new
 data appears between cycles.
 
-"Impaired" in the trend chart includes Categories 4A, 4B, 4C (impaired but with a cleanup plan)
-and 5 (impaired, TMDL needed). Category 5 is the "303(d) list" proper. A TMDL (Total Maximum
+"Impaired" in the trend chart includes Categories 4A (TMDL completed), 4B (other control plan),
+4C (not caused by a pollutant, so no TMDL is required) and 5 (TMDL needed). Category 5 is the "303(d) list" proper. A TMDL (Total Maximum
 Daily Load) is a legally required cleanup plan setting maximum allowable pollutant loads.
 
 CSO discharges are linked to 303(d) status using a manually verified mapping of
 {{ site.data.ts_update_ATTAINS_303d.latest_cycle }} assessment data for
 {{ site.data.facts_EPA303d.n_cso_mapped }} of {{ site.data.facts_EPA303d.n_cso_unique_wb }} CSO-reporting
-waterways. Every matched waterway is rated "Not Supporting" — none discharge into fully supporting waters.
+waterways. Every matched waterway has at least one segment rated "Not Supporting".
 Unmatched waterways are shown as "Not matched."
 
 </details>
@@ -263,7 +263,7 @@ Full analysis: [Seven years of Massachusetts stormwater compliance]({{ site.url 
 <details>
 <summary>About this data and methodology</summary>
 
-MS4 annual reports are submitted as PDFs by ~276 Massachusetts municipalities regulated under EPA Region 1's Small MS4 General Permit (FY2019–FY2025). AMEND uses Google Gemini 2.5 Flash to extract structured compliance data — inspection counts, illicit discharge detections, system mapping progress — from each report. Non-traditional MS4 permittees (universities, military installations — permit prefix MAR042) and low-confidence extractions are excluded. Counts shown are medians across all reporting municipalities; totals are sums across municipalities reporting current-period (not cumulative) counts.
+MS4 annual reports are submitted as PDFs by ~240 Massachusetts municipalities regulated under EPA Region 1's Small MS4 General Permit (FY2019–FY2025). AMEND uses Google Gemini 2.5 Flash to extract structured compliance data — inspection counts, illicit discharge detections, system mapping progress — from each report. Non-traditional MS4 permittees (universities, military installations — permit prefix MAR042) and low-confidence extractions are excluded. Counts shown are medians across all reporting municipalities; totals are sums across municipalities reporting current-period (not cumulative) counts.
 
 </details>
 

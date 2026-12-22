@@ -6,11 +6,11 @@ ancillary: 0
 
 *This post is in DRAFT status. It has not yet been fully completed and reviewed.*
 
-> **Recent development:** In April 2025, EPA finalized a [Statewide Total Maximum Daily Load for Pathogen-Impaired Waters](https://www.epa.gov/system/files/documents/2025-04/final-ma-statewide-tmdl-pathogen-impaired-waters.pdf) in Massachusetts — a single framework cleanup plan covering all waterbodies impaired by fecal coliform and *E. coli*. Because bacterial contamination is the most common cause of impairment in the state, this action could formally resolve the TMDL requirement for hundreds of assessment units. Whether it leads to measurable improvements in water quality depends on subsequent permit revisions, infrastructure investment, and enforcement. The data below reflects conditions through the 2022 reporting cycle, before this statewide TMDL was finalized.
+> **Recent development:** In February 2025, EPA approved a [Statewide Total Maximum Daily Load for Pathogen-Impaired Waterbodies](https://www.epa.gov/system/files/documents/2025-04/final-ma-statewide-tmdl-pathogen-impaired-waters.pdf) in Massachusetts — a single cleanup plan covering 228 river and coastal segments impaired by bacteria, in addition to the segments already covered by earlier pathogen TMDLs. Because bacterial contamination is the most common cause of impairment in the state, this action could resolve a large share of the outstanding TMDL requirements. Whether it leads to measurable improvements in water quality depends on subsequent permit revisions, infrastructure investment, and enforcement. The data below reflects conditions through the 2022 reporting cycle, before this statewide TMDL was approved.
 
 Massachusetts has been [formally identifying](https://www.epa.gov/tmdl/region-1-approved-tmdls-state#tmdl-ma) (see also the [state TMDL   website](https://www.mass.gov/total-maximum-daily-loads-tmdls)) waterbodies that fail water quality standards since at least 2000. Under [Section 303(d) of the Clean Water Act](https://www.epa.gov/tmdl/overview-listing-impaired-waters-under-cwa-section-303d), states must submit a biennial ["303(d) list"](https://www.epa.gov/tmdl/impaired-waters-restoration-process-listing) to EPA identifying every waterbody that fails to meet its water quality standards — and for each, develop a [**Total Maximum Daily Load (TMDL)**](https://www.epa.gov/tmdl/overview-total-maximum-daily-loads-tmdls), a cleanup plan specifying the maximum pollutant load a waterbody can receive and still meet standards.
 
-The 303(d) list is an important complement to data on regulatory activity (permitting, inspections, enforcement): it reflects measured environmental conditions rather than government actions. The data used here comes from [MassGIS](https://www.mass.gov/info-details/massgis-data-massdep-2022-integrated-list-of-waters-305b303d), which publishes each approved reporting cycle as GIS shapefiles with associated attribute tables. So far, the available reporting cycles are 2010, 2012, 2014, 2016, 2018, and 2022 (the 2020 cycle was never published by MassGIS). This analysis thus covers {{ site.data.facts_EPA303d.n_cycles }} reporting cycles spanning twelve years.
+The 303(d) list is an important complement to data on regulatory activity (permitting, inspections, enforcement): it reflects measured environmental conditions rather than government actions. The data used here comes from [MassGIS](https://www.mass.gov/info-details/massgis-data-massdep-2022-integrated-list-of-waters-305b303d), which publishes each approved reporting cycle as GIS shapefiles with associated attribute tables. So far, the available reporting cycles are 2010, 2012, 2014, 2016, 2018, and 2022 (the 2018 and 2020 cycles were combined into one list, labeled 2018 in the data). This analysis thus covers {{ site.data.facts_EPA303d.n_cycles }} reporting cycles spanning twelve years.
 
 *[The code used to produce this analysis can be viewed and downloaded here](https://github.com/nesanders/MAenvironmentaldata/blob/master/analysis/EPA_303d_viz.py)*
 
@@ -27,14 +27,14 @@ The assessment uses five [categories](https://floridadep.gov/dear/watershed-asse
 | Category | Meaning |
 |----------|---------|
 | 1 | Fully supporting all designated uses |
-| 2 | Attaining standards (minor concerns) |
-| 3 | Insufficient information to assess |
+| 2 | Attaining some designated uses; other uses not assessed |
+| 3 | Insufficient information to assess any use |
 | 4A | Impaired — TMDL completed and approved |
 | 4B | Impaired — addressed through other control plans |
-| 4C | Impaired by non-CWA pollutant (no TMDL required) |
+| 4C | Impaired, but not by a pollutant, so no TMDL is required (e.g. invasive plants, dams, altered flow) |
 | 5 | Impaired — TMDL needed (the "303(d) list" proper) |
 
-In this analysis, "impaired" includes all of Categories 4A, 4B, 4C, and 5 — waterbodies confirmed to be failing at least one designated use, regardless of whether a cleanup plan exists.
+In this analysis, "impaired" includes all of Categories 4A, 4B, 4C, and 5 — waterbodies confirmed to be failing at least one designated use, regardless of whether a TMDL exists or is required.
 
 When a waterbody is listed as Category 5, DEP and EPA are legally required to develop and approve a TMDL. The TMDL process typically takes years to complete.
 
@@ -48,9 +48,9 @@ The count of impaired assessment units has grown in each reporting cycle, from {
 
 In physical terms, impaired river segments grew from {{ site.data.facts_EPA303d.river_miles_earliest }} to {{ site.data.facts_EPA303d.river_miles_latest }} miles over this period (a {{ site.data.facts_EPA303d.river_miles_pct_change }}% increase), and impaired lake area grew from {{ site.data.facts_EPA303d.lake_acres_earliest }} to {{ site.data.facts_EPA303d.lake_acres_latest }} acres.
 
-One question in interpreting this trend is whether the growth reflects actual deterioration or expanded assessment coverage — MA DEP assesses more waterbodies over time, which could mechanically increase the count. Looking at the persistence of existing listings helps address this. Of the {{ site.data.facts_EPA303d.impaired_earliest }} AUs impaired in {{ site.data.facts_EPA303d.earliest_cycle }}, {{ site.data.facts_EPA303d.n_persistent }} ({{ site.data.facts_EPA303d.pct_persistent }}%) remained impaired through {{ site.data.facts_EPA303d.latest_cycle }}. Only {{ site.data.facts_EPA303d.n_delisted }} ({{ site.data.facts_EPA303d.pct_delisted }}%) were delisted over the twelve-year period. The overall growth in the list is primarily driven by the addition of newly assessed AUs rather than by recovery of previously listed ones.
+One question in interpreting this trend is whether the growth reflects actual deterioration or expanded assessment coverage — MA DEP assesses more waterbodies over time, which could mechanically increase the count. Looking at the persistence of existing listings helps address this. Of the {{ site.data.facts_EPA303d.impaired_earliest }} AUs impaired in {{ site.data.facts_EPA303d.earliest_cycle }}, {{ site.data.facts_EPA303d.n_persistent }} ({{ site.data.facts_EPA303d.pct_persistent }}%) remained impaired through {{ site.data.facts_EPA303d.latest_cycle }}. Only {{ site.data.facts_EPA303d.n_delisted }} ({{ site.data.facts_EPA303d.pct_delisted }}%) were delisted over the twelve-year period. Of the {{ site.data.facts_EPA303d.n_newly_added }} AUs added since {{ site.data.facts_EPA303d.earliest_cycle }}, {{ site.data.facts_EPA303d.n_added_unassessed }} ({{ site.data.facts_EPA303d.pct_added_unassessed }}%) had not been assessed in {{ site.data.facts_EPA303d.earliest_cycle }}: they were either absent from that cycle's data or in Category 3. The other {{ site.data.facts_EPA303d.n_added_was_passing }} had been in Category 2, with no impairment found at the time. Most of the growth in the list therefore reflects expanded assessment, though not all of it.
 
-The dominant water types are rivers and freshwater lakes, which together account for the majority of impaired AUs in every cycle. 573 impaired freshwater lakes and 366 impaired river AUs were present in 2010, growing to 648 and 620, respectively, in 2026. Estuaries are the third largest category — 239 impaired estuary AUs were recorded in 2010, growing to 296 in 2022. Rivers therefore had the greatest growth in recorded impaired AUs over this period.
+The dominant water types are rivers and freshwater lakes, which together account for the majority of impaired AUs in every cycle. 573 impaired freshwater lakes and 366 impaired river AUs were present in 2010, growing to 648 and 620, respectively, in 2022. Estuaries are the third largest category — 239 impaired estuary AUs were recorded in 2010, growing to 296 in 2022. Rivers therefore had the greatest growth in recorded impaired AUs over this period.
 
 ---
 
@@ -124,10 +124,10 @@ The {{ site.data.facts_EPA303d.n_delisted }} AUs that left the impaired list fal
 </div>
 </details>
 
-{{ site.data.facts_EPA303d.n_delisted_cat2 }} AUs are now listed as Category 2 — meaning they are assessed as meeting water quality standards, though with some concern. This is the clearest indication of improvement among the three groups.
+{{ site.data.facts_EPA303d.n_delisted_cat2 }} AUs are now listed as Category 2 — meaning they attain the uses that were assessed, while other uses were not assessed. This is the clearest indication of improvement among the three groups.
 
 <details>
-<summary>Now Category 2 (meeting standards) — {{ site.data.facts_EPA303d.n_delisted_cat2 }} assessment units</summary>
+<summary>Now Category 2 (attaining assessed uses) — {{ site.data.facts_EPA303d.n_delisted_cat2 }} assessment units</summary>
 <div style="max-height:360px;overflow-y:auto;margin:1em 0;">
 <table class="delisted-tbl">
 <thead><tr><th>Assessment Unit</th><th>Waterbody</th><th>Watershed</th><th>Type</th><th>Size</th><th>Last Listed</th><th>Causes ({{ site.data.facts_EPA303d.earliest_cycle }})</th></tr></thead>
@@ -183,21 +183,21 @@ The 2022 cycle identifies over 90 distinct causes of impairment across Massachus
 
 The chart below shows how the top causes have changed across all six reporting cycles. Several patterns are notable.
 
-Fecal coliform has been consistently the most common cause throughout the period, but *E. coli* goes from essentially zero to ~300 AUs between the 2014 and 2016 cycles. This does not reflect a sudden biological event: *E. coli* replaced fecal coliform as EPA's recommended bacterial indicator for primary contact recreation in [EPA's 2012 Recreational Water Quality Criteria](https://www.epa.gov/sites/default/files/2015-10/documents/rwqc2012.pdf). MA DEP incorporated *E. coli* assessment criteria into its [2016 Consolidated Assessment and Listing Methodology (CALM)](https://www.mass.gov/files/documents/2016/10/wy/2016calm.pdf), which is why it appears in the 2016 reporting cycle data; the underlying Massachusetts surface water quality standards were formally amended in 2021. The two indicators largely measure the same contamination.
+Fecal coliform has been the most common cause in every cycle, while *E. coli* listings rose from 58 AUs in 2010 to 115 in 2012 and 292 in 2016. The 2016 jump does not reflect a sudden biological event: *E. coli* replaced fecal coliform as the recommended bacterial indicator for freshwater recreation, and [EPA's 2012 Recreational Water Quality Criteria](https://www.epa.gov/sites/default/files/2015-10/documents/rwqc2012.pdf) reaffirmed it. MassDEP's [2016 Consolidated Assessment and Listing Methodology (CALM)](https://www.mass.gov/files/documents/2016/10/wy/2016calm.pdf) describes how it was applied in that cycle. The two indicators largely measure the same contamination.
 
-The 2016 cycle also sees dissolved oxygen, nutrient/eutrophication biological indicators, fanwort, and fish passage barriers all appear or increase sharply — several going from near-zero to hundreds of AUs. This reflects methodological and categorical changes in how MA DEP conducted and reported assessments that cycle, not five simultaneous environmental events. Most notably, fanwort was split out from the broader "non-native aquatic plants" category, which explains the corresponding decline in that count after 2016.
+MassDEP also renamed many causes in the 2016 cycle — "Oxygen, Dissolved" became "Dissolved Oxygen", for example. The chart combines the old and new names, so a change of label does not appear as a change in water quality. Dissolved oxygen listings then show a gradual rise, from 187 AUs in 2010 to 207 in 2016 and 273 in 2022. One reclassification does remain visible: fanwort was first listed as its own cause in 2018, with 150 AUs. Of those, 142 had been listed under the broader "non-native aquatic plants" category in 2016, which explains the drop in that category after 2016.
 
-Mercury in fish tissue has increased gradually — from 158 AUs in 2010 to 204 in 2022 — as expanding fish tissue monitoring programs identify more affected waterbodies, though the rate of increase is slow and uneven. Fish passage barriers grew sharply from 18 AUs in 2016 to 112 in 2018, a pattern consistent with the methodological expansions that characterized that cycle rather than a sudden proliferation of physical barriers.
+Mercury in fish tissue has increased gradually — from 158 AUs in 2010 to 204 in 2022 — as expanding fish tissue monitoring programs identify more affected waterbodies, though the rate of increase is slow and uneven. Fish passage barriers grew sharply from 18 AUs in 2016 to 112 in 2018, which more likely reflects expanded assessment of existing dams and culverts than a sudden proliferation of physical barriers.
 
 {% include charts/EPA303d_causes_trend.html %}
 
-**Bacterial contamination** is the leading cause ({{ site.data.facts_EPA303d.top_cause_1_n }} AUs for {{ site.data.facts_EPA303d.top_cause_1 }}, {{ site.data.facts_EPA303d.top_cause_2_n }} AUs for {{ site.data.facts_EPA303d.top_cause_2 }}). Bacteria from human waste are the primary basis for beach and fishing closures, and can originate from combined sewer overflows (CSOs), sanitary sewer overflows, failing septic systems, and stormwater runoff. The source attribution data for bacterial impairments shows that MS4 municipal stormwater systems are the most commonly cited source, followed by CSOs and septic systems — though "Source Unknown" accounts for the largest share, reflecting the difficulty of attributing impairment to a specific discharge.
+**Bacterial contamination** is the leading cause ({{ site.data.facts_EPA303d.top_cause_1_n }} AUs for {{ site.data.facts_EPA303d.top_cause_1 }}, {{ site.data.facts_EPA303d.top_cause_2_n }} AUs for {{ site.data.facts_EPA303d.top_cause_2 }}). Bacteria from human waste are the primary basis for beach and fishing closures, and can originate from combined sewer overflows (CSOs), sanitary sewer overflows, failing septic systems, and stormwater runoff. Among identified sources of bacterial impairment, MS4 municipal stormwater systems are by far the most commonly cited (239 AUs), followed by waterfowl (68), unspecified urban stormwater (58), septic systems (52), and CSOs (42) — though "Source Unknown" accounts for the largest share (411), reflecting the difficulty of attributing impairment to a specific discharge.
 
 {% include charts/EPA303d_bacterial_sources.html %}
 
-**Swimming use.** In 2022, {{ site.data.facts_EPA303d.pcr_fail }} of the {{ site.data.facts_EPA303d.pcr_assessed }} assessed AUs — {{ site.data.facts_EPA303d.pct_pcr_failing }}% — do not meet the **Primary Contact Recreation** standard, which is the threshold for safe swimming.
+**Swimming use.** In 2022, {{ site.data.facts_EPA303d.pcr_fail }} of the {{ site.data.facts_EPA303d.pcr_assessed }} AUs assessed for swimming — {{ site.data.facts_EPA303d.pct_pcr_failing }}% — do not meet the **Primary Contact Recreation** standard, which is the threshold for safe swimming.
 
-**Dissolved oxygen** impairment ({{ site.data.facts_EPA303d.top_cause_3_n }} AUs) is driven by excess nutrients (nitrogen and phosphorus), which fuel algal blooms. When algae decompose, the process consumes oxygen, reducing the dissolved oxygen available to aquatic life. Common nutrient sources include sewage effluent and agricultural and stormwater runoff from fertilized land.
+**Dissolved oxygen** impairment ({{ site.data.facts_EPA303d.top_cause_3_n }} AUs) is commonly driven by excess nutrients (nitrogen and phosphorus), which fuel algal blooms. When algae decompose, the process consumes oxygen, reducing the dissolved oxygen available to aquatic life. Common nutrient sources include sewage effluent and agricultural and stormwater runoff from fertilized land.
 
 **Mercury in fish tissue** reflects decades of atmospheric deposition from coal combustion and industrial emissions — a legacy problem that persists long after the original sources are controlled.
 
@@ -209,13 +209,13 @@ Mercury in fish tissue has increased gradually — from 158 AUs in 2010 to 204 i
 
 Combined sewer overflows (CSOs) are a distinct type of discharge from aging sewage infrastructure in urban areas: during heavy rain events, combined stormwater and sewage systems can overflow, releasing untreated wastewater directly to receiving waters. A natural question is whether these discharges occur in waterbodies that are already impaired under the 303(d) framework.
 
-To examine this, we matched [MA EEA Data Portal CSO discharge records]({{ site.url }}{{ site.baseurl }}/data/EEADP_all.html) — covering June 2022 through present — to 303(d) status for each receiving waterway using a manually verified mapping table. The mapping covers {{ site.data.facts_EPA303d.n_cso_mapped }} of the {{ site.data.facts_EPA303d.n_cso_unique_wb }} distinct CSO-reporting waterways in the EEA Data Portal.
+To examine this, we matched [MA EEA Data Portal sewage discharge records]({{ site.url }}{{ site.baseurl }}/data/EEADP_all.html) — covering June 2022 through present — to 303(d) status for each receiving waterway using a manually verified mapping table. The mapping covers {{ site.data.facts_EPA303d.n_cso_mapped }} of the {{ site.data.facts_EPA303d.n_cso_unique_wb }} distinct waterway names reported in the EEA Data Portal.
 
-The {{ site.data.facts_EPA303d.n_cso_not_matched }} waterways that could not be matched fall into two categories. Some use highly localized names — drainage channels, unnamed brooks, or facility-specific designations — that do not correspond to any named assessment unit in the 303(d) dataset. Others are reported with names that differ enough from the 303(d) assessment unit names (e.g. abbreviations, alternate spellings) that a reliable match could not be established without manual verification for each entry. These unmatched discharges are shown separately in the chart as "Status unknown (no 303d match)" — their impairment status is not known, not confirmed clean.
+The {{ site.data.facts_EPA303d.n_cso_not_matched }} names that could not be matched include highly localized ones — drainage channels, brooks, or facility-specific designations — and names too general to assign, such as "Massachusetts Bay" and "Other". By volume, most of the unmatched discharge comes from reports that leave the waterway blank or name Massachusetts Bay. These discharges are shown separately in the chart as "Status unknown (no 303d match)" — their impairment status is not known, not confirmed clean.
 
 {% include charts/EPA303d_cso_impaired.html %}
 
-Among the {{ site.data.facts_EPA303d.n_cso_mapped }} matched waterways, all are rated "Not Supporting" in the most recent 303(d) cycle. Of the {{ site.data.facts_EPA303d.vol_total_bgal }} billion gallons of total reported CSO discharge, {{ site.data.facts_EPA303d.pct_vol_impaired_of_total }}% went to these confirmed-impaired waterways; the remaining {{ site.data.facts_EPA303d.vol_not_matched_bgal }} billion gallons discharged to waterways we could not match to a 303(d) record.
+All {{ site.data.facts_EPA303d.n_cso_mapped }} matched names correspond to waterways with at least one AU rated "Not Supporting" in the most recent 303(d) cycle. Of the {{ site.data.facts_EPA303d.vol_total_bgal }} billion gallons of discharge reported to date (including CSOs, partially treated discharges, and sanitary sewer overflows), {{ site.data.facts_EPA303d.pct_vol_impaired_of_total }}% went to these impaired waterways; the remaining {{ site.data.facts_EPA303d.vol_not_matched_bgal }} billion gallons went to waterways we could not match to a 303(d) record. The match is made by waterway, not by outfall, so it does not show that every outfall sits on an impaired segment.
 
 The chart below shows each group of waterways ranked by the fraction of their assessed AUs with bacterial impairment (fecal coliform or *E. coli*). Each red dot is one CSO-receiving waterway; hover for the waterway name and AU counts. The grey line shows all other 303(d) waterways.
 
@@ -223,11 +223,11 @@ The chart below shows each group of waterways ranked by the fraction of their as
 
 Among non-CSO waterways, approximately 74% have zero assessed AUs with bacterial impairment. Among CSO-receiving waterways, most have 100% of their assessed AUs with bacterial impairment, and no waterway falls below 25%.
 
-One question raised by this pattern is whether it reflects CSO outfalls specifically, or urbanization more broadly. The bar chart below shows the fraction of assessed AUs with bacterial impairment grouped by the predominant pollution source type attributed to each waterway by assessors. "CSO-receiving" uses the mapping table; all other groups exclude CSO-mapped waterways.
+One question raised by this pattern is whether it reflects CSO outfalls specifically, or urbanization more broadly. The bar chart below shows the fraction of assessed AUs with bacterial impairment grouped by the pollution source types that assessors attributed to each waterway, for any impairment. The CSO group uses the mapping table, and all other groups exclude CSO-mapped waterways. A waterway with several attributed sources is counted in each of those groups.
 
 {% include charts/EPA303d_bacterial_source_groups.html %}
 
-Waterways with CSO or MS4/urban stormwater attribution have the highest bacterial impairment rates (72% and 47% of assessed AUs respectively), followed by septic-influenced waterways (42%), agricultural waterways (32%), and others (30%). The gap between CSO and MS4 waterways is partly a function of selection: CSO-mapped waterways were specifically identified because they receive direct sewage discharges, while the MS4 group includes a broader mix of urban waterways. Impairment assessments reflect multiple pollution sources, and source attribution in the 303(d) data is often uncertain — "Source Unknown" is the most commonly recorded source overall.
+CSO-receiving waterways and those with MS4/urban stormwater attribution have the highest bacterial impairment rates (76% and 47% of assessed AUs respectively), followed by septic-influenced waterways (42%), agricultural waterways (32%), and others (30%). The gap between CSO and MS4 waterways is partly a function of selection: CSO-mapped waterways were specifically identified because they receive direct sewage discharges, while the MS4 group includes a broader mix of urban waterways. Impairment assessments reflect multiple pollution sources, and source attribution in the 303(d) data is often uncertain — "Source Unknown" is the most commonly recorded source overall.
 
 This pattern reflects the geographic concentration of combined sewer infrastructure in older urban areas — the same watersheds where water quality impairment has historically been documented. The overlap does not by itself indicate that CSOs are the cause of the 303(d) listings, since impairment assessments reflect multiple pollution sources.
 
@@ -235,25 +235,25 @@ This pattern reflects the geographic concentration of combined sewer infrastruct
 
 ## TMDL Progress
 
-For every Category 5 impaired waterbody, MA DEP and EPA must develop a TMDL before further water quality improvements can be required. The chart below tracks the share of impaired AUs with and without a completed TMDL across reporting cycles.
+For every Category 5 waterbody, MassDEP and EPA must develop a TMDL. The chart below tracks the TMDL status of impaired AUs across reporting cycles. Category 4C units are shown separately: their impairments are not caused by a pollutant, so they have no TMDL and do not need one.
 
 {% include charts/EPA303d_tmdl_trend.html %}
 
-In {{ site.data.facts_EPA303d.earliest_cycle }}, {{ site.data.facts_EPA303d.tmdl_with_earliest }} of {{ site.data.facts_EPA303d.impaired_earliest }} impaired AUs had a completed TMDL ({{ site.data.facts_EPA303d.tmdl_pct_earliest }}%). In {{ site.data.facts_EPA303d.latest_cycle }}, {{ site.data.facts_EPA303d.tmdl_with_latest }} of {{ site.data.facts_EPA303d.impaired_latest }} had one ({{ site.data.facts_EPA303d.tmdl_pct_latest }}%). The number of AUs without a cleanup plan grew from {{ site.data.facts_EPA303d.tmdl_without_earliest }} to {{ site.data.facts_EPA303d.tmdl_without_latest }} over the same period.
+In {{ site.data.facts_EPA303d.earliest_cycle }}, {{ site.data.facts_EPA303d.tmdl_with_earliest }} impaired AUs had all required TMDLs completed (Category 4A) and {{ site.data.facts_EPA303d.tmdl_needed_earliest }} still needed one (Category 5), a completion rate of {{ site.data.facts_EPA303d.tmdl_pct_earliest }}%. The rate peaked at {{ site.data.facts_EPA303d.tmdl_pct_peak }}% in 2014 and fell to {{ site.data.facts_EPA303d.tmdl_pct_latest }}% by {{ site.data.facts_EPA303d.latest_cycle }}, when {{ site.data.facts_EPA303d.tmdl_with_latest }} had them and {{ site.data.facts_EPA303d.tmdl_needed_latest }} did not. A Category 5 AU can still have a TMDL for some of its pollutants: {{ site.data.facts_EPA303d.n_cat5_partial_tmdl }} of the {{ site.data.facts_EPA303d.tmdl_needed_latest }} have a TMDL on record.
 
-Averaged across reporting cycles, approximately {{ site.data.facts_EPA303d.avg_net_tmdl_per_cycle }} net new TMDLs have been completed per two-year cycle. At that pace, and assuming no new listings, the current backlog of {{ site.data.facts_EPA303d.tmdl_without_latest }} AUs without a plan would not be cleared until around {{ site.data.facts_EPA303d.year_backlog_cleared }}. (However, see the note at the top of this page about the new statewide TMDL.)
+In other words, AUs that need a TMDL have been added to the list faster than TMDLs have been completed, and the backlog has grown. (However, see the note at the top of this page about the new statewide TMDL.)
 
 The chart below tracks what happened to the {{ site.data.facts_EPA303d.n_cohort_cat5 }} AUs that were listed as Category 5 (TMDL needed, none yet) in 2010 — the earliest cycle in our data. Because 2010 is our starting point, the true wait for many of these AUs is longer than the chart shows; some had already been listed for years before 2010.
 
 {% include charts/EPA303d_tmdl_survival.html %}
 
-By 2022, {{ site.data.facts_EPA303d.pct_still_no_tmdl }}% of that original cohort — {{ site.data.facts_EPA303d.still_no_tmdl }} AUs — still had no completed cleanup plan.
+By 2022, {{ site.data.facts_EPA303d.pct_still_no_tmdl }}% of that original cohort — {{ site.data.facts_EPA303d.still_no_tmdl }} AUs — had never moved to Category 4A. Some of these have a TMDL for one pollutant but still need one for another.
 
-This pattern is not unique to Massachusetts. The [National Academies has documented](https://nap.nationalacademies.org/catalog/10146/assessing-the-tmdl-approach-to-water-quality-management) that approximately 21,000 polluted water segments nationally require over 40,000 TMDLs, and states consistently cite limited personnel and funding as constraints on completion.
+This pattern is not unique to Massachusetts. The [National Academies reported in 2001](https://nap.nationalacademies.org/catalog/10146/assessing-the-tmdl-approach-to-water-quality-management) that approximately 21,000 polluted water segments nationally require over 40,000 TMDLs, and states consistently cite limited personnel and funding as constraints on completion.
 
-As noted above, EPA's April 2025 statewide pathogen TMDL for Massachusetts may change the picture for bacterial impairments specifically. By establishing load limits for all pathogen-impaired waters at once, it could formally satisfy the TMDL requirement for a large number of AUs — potentially shifting the fraction shown in future reporting cycles. The practical effect on water quality will depend on how the TMDL is implemented through individual permit requirements and infrastructure improvements.
+As noted above, EPA's February 2025 approval of the statewide pathogen TMDL for Massachusetts may change the picture for bacterial impairments specifically. By establishing load limits for 228 pathogen-impaired segments at once, it could formally satisfy the TMDL requirement for a large number of AUs — potentially shifting the fraction shown in future reporting cycles. The practical effect on water quality will depend on how the TMDL is implemented through individual permit requirements and infrastructure improvements.
 
-The map below shows TMDL completion by watershed as of 2022. Circle size reflects the count of impaired AUs; color reflects the fraction with a completed TMDL (green ≥ 50%, orange 25–49%, red < 25%).
+The map below shows TMDL completion by watershed as of 2022. Circle size reflects the count of impaired AUs that need a TMDL (Categories 4A and 5); color reflects the fraction with all TMDLs completed (green ≥ 50%, orange 25–49%, red < 25%).
 
 <iframe src="{{ site.url }}{{ site.baseurl }}/assets/maps/EPA303d_tmdl_map.html" 
         width="100%" height="480" frameborder="0" scrolling="no"
@@ -267,7 +267,7 @@ Impairment is not evenly distributed across the state. The watersheds with the m
 
 {% include charts/EPA303d_watershed_impairment.html %}
 
-Cape Cod's high count reflects its shallow, nutrient-sensitive coastal ponds and estuaries, where development pressure and aging septic systems have contributed to widespread nitrogen impairment. Buzzards Bay and the South Coastal watershed face similar conditions. The Taunton and Blackstone watersheds reflect more urban and industrial stressors.
+Cape Cod's high count reflects its shallow, nutrient-sensitive coastal ponds and estuaries, where development pressure and aging septic systems have contributed to widespread nitrogen impairment alongside bacterial contamination. Buzzards Bay and the South Coastal watershed face similar conditions. The Taunton and Blackstone watersheds reflect more urban and industrial stressors.
 
 ---
 
@@ -275,13 +275,13 @@ Cape Cod's high count reflects its shallow, nutrient-sensitive coastal ponds and
 
 The 303(d) Integrated List provides the most direct available measure of water quality conditions in Massachusetts waterbodies. Several patterns are visible in the data from {{ site.data.facts_EPA303d.earliest_cycle }} through {{ site.data.facts_EPA303d.latest_cycle }}:
 
-- The count of impaired AUs has grown in every reporting cycle, from {{ site.data.facts_EPA303d.impaired_earliest }} to {{ site.data.facts_EPA303d.impaired_latest }}. Most of this growth reflects newly assessed waterbodies rather than deterioration of previously passing ones, but it is also true that few AUs have been removed from assessment (whether because of improved water quality or for any other reason).
+- The count of impaired AUs has grown in every reporting cycle, from {{ site.data.facts_EPA303d.impaired_earliest }} to {{ site.data.facts_EPA303d.impaired_latest }}. Most of this growth ({{ site.data.facts_EPA303d.pct_added_unassessed }}% of added AUs) reflects waterbodies that had not been assessed before rather than deterioration of previously passing ones, but it is also true that few AUs have been removed from assessment (whether because of improved water quality or for any other reason).
 
-- Bacterial contamination — fecal coliform and *E. coli* — is the most commonly cited cause of impairment, attributable to a mix of sources including stormwater, CSOs, and septic systems. {{ site.data.facts_EPA303d.pct_pcr_failing }}% of assessed waterbodies do not meet the standard for safe swimming.
+- Bacterial contamination — fecal coliform and *E. coli* — is the most commonly cited cause of impairment, attributable to a mix of sources including stormwater, CSOs, and septic systems. {{ site.data.facts_EPA303d.pct_pcr_failing }}% of the waterbody segments assessed for swimming do not meet the standard for safe swimming.
 
-- Among CSO-reporting waterways that could be matched to 303(d) records, all are classified as impaired in the 2022 cycle.
+- Among CSO-reporting waterways that could be matched to 303(d) records, all include at least one impaired segment in the 2022 cycle.
 
-- The fraction of impaired AUs with a completed TMDL has remained roughly flat at 38–40% across all six cycles, while the absolute number without a plan has grown. EPA's April 2025 statewide pathogen TMDL changes this situation, though its water quality impact remains to be seen.
+- Among impaired AUs that need a TMDL, the share with all of them completed was {{ site.data.facts_EPA303d.tmdl_pct_earliest }}% in {{ site.data.facts_EPA303d.earliest_cycle }} and {{ site.data.facts_EPA303d.tmdl_pct_latest }}% in {{ site.data.facts_EPA303d.latest_cycle }}, while the number still needing one grew from {{ site.data.facts_EPA303d.tmdl_needed_earliest }} to {{ site.data.facts_EPA303d.tmdl_needed_latest }}. The statewide pathogen TMDL approved in 2025 changes this situation, though its water quality impact remains to be seen.
 
 ---
 

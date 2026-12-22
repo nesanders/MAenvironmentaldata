@@ -10,15 +10,16 @@ top_cause_2: Escherichia Coli (E. Coli)
 top_cause_2_n: 324
 top_cause_3: Dissolved Oxygen
 top_cause_3_n: 273
-tmdl_with_earliest: 468
-tmdl_without_earliest: 710
-tmdl_pct_earliest: 39.7
-tmdl_with_latest: 593
-tmdl_without_latest: 971
-tmdl_pct_latest: 37.9
-avg_net_tmdl_per_cycle: 25
-years_to_clear_backlog: 78
-year_backlog_cleared: 2100
+tmdl_with_earliest: 251
+tmdl_needed_earliest: 710
+tmdl_not_required_earliest: 217
+tmdl_pct_earliest: 26.1
+tmdl_with_latest: 307
+tmdl_needed_latest: 971
+tmdl_not_required_latest: 286
+tmdl_pct_latest: 24.0
+tmdl_pct_peak: 31.3
+n_cat5_partial_tmdl: 227
 n_cso_mapped: 39
 n_cso_unique_wb: 56
 n_cso_not_matched: 17
@@ -30,6 +31,9 @@ pct_vol_impaired_of_total: 78.0
 n_persistent: "1,108"
 n_delisted: 70
 n_newly_added: 456
+n_added_was_passing: 87
+n_added_unassessed: 369
+pct_added_unassessed: 81
 pct_persistent: 94
 pct_delisted: 6
 n_in_all_cycles: "1,098"
@@ -42,8 +46,8 @@ pcr_fail: 689
 pcr_assessed: "1,062"
 pct_pcr_failing: 65
 n_cohort_cat5: 710
-still_no_tmdl: 602
-pct_still_no_tmdl: 85
+still_no_tmdl: 608
+pct_still_no_tmdl: 86
 n_delisted_removed: 43
 n_delisted_cat2: 18
 n_delisted_cat3: 9

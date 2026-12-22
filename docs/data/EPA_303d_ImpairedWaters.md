@@ -32,12 +32,14 @@ Individual waterbody conditions can be explored via EPA's
 | Category | Meaning |
 |----------|---------|
 | 1 | Fully Supporting all designated uses |
-| 2 | Attaining standards (some minor concern) |
+| 2 | Attaining some designated uses; other uses not assessed |
 | 3 | Insufficient information to assess |
 | 4A | Impaired — TMDL completed and approved |
 | 4B | Impaired — addressed through other required plans |
-| 4C | Impaired — addressed through alternative control requirement |
+| 4C | Impaired, but not by a pollutant (e.g. invasive plants, dams), so no TMDL is required |
 | 5 | Impaired — TMDL needed (the "303(d) list" proper) |
+
+The `hasTmdl` column is 1 for Category 4A and 0 otherwise. Until December 2026 it was also 1 for Category 4C, which overstated the number of waters with a cleanup plan.
 
 **Data available in {{ site.data.site_config.site_abbrev }}:** Reporting cycles 2010, 2012, 2014, 2016, 2018,
 and 2022. The 2020 cycle was not published by MassGIS. The 2024/2026 cycle is in draft as of

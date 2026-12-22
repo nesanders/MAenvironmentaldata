@@ -155,10 +155,10 @@ TABLE_DESCRIPTIONS = {
         'Key fields: reportingCycle (year), auId (assessment unit ID), waterbody (name), '
         'watershed (MA watershed name), waterType, category (1/2/3/4A/4B/4C/5 — see below), '
         'designatedUse, attainment, cause (specific pollutant or stressor), hasTmdl. '
-        'Category meanings: 1=Fully Supporting, 2=Attaining with concern, 3=Insufficient info, '
-        '4A=Impaired+TMDL approved, 4B=Impaired+other plan, 4C=Impaired+alt control, '
+        'Category meanings: 1=Fully Supporting, 2=Attaining some uses, others not assessed, 3=Insufficient info, '
+        '4A=Impaired+TMDL completed, 4B=Impaired+other plan, 4C=Impaired but not by a pollutant (no TMDL required), '
         '5=Impaired+TMDL needed (the 303(d) list proper). '
-        'A TMDL (Total Maximum Daily Load) is a cleanup plan. hasTmdl=1 means category is 4A/4B/4C. '
+        'A TMDL (Total Maximum Daily Load) is a cleanup plan. hasTmdl=1 means category is 4A. '
         'Join to MAEEADP_CSO via CSO_303d_Mapping (39 of 56 CSO waterbodies matched). '
         'Key question: Are CSO operators discharging into already-impaired waters?'
     ),
@@ -377,13 +377,13 @@ COLUMN_NOTES = {
         'waterbody': 'Mixed case (e.g. "Charles River"). NOT all-caps. Use CSO_303d_Mapping for joins to MAEEADP_CSO.',
         'watershed': 'MA watershed name (mixed case, e.g. "Blackstone", "Cape Cod"). Different from CSO_WatershedMapping watershed (which is ALL CAPS short names).',
         'waterType': 'Values: RIVER, FRESHWATER LAKE, ESTUARY, COASTAL, WETLAND.',
-        'category': 'Assessment category: 1=Fully Supporting, 2=Attaining, 3=Insufficient Info, 4A=TMDL approved, 4B=Other plan, 4C=Alt control, 5=Impaired+TMDL needed.',
+        'category': 'Assessment category: 1=Fully Supporting, 2=Attaining, 3=Insufficient Info, 4A=TMDL completed, 4B=Other plan, 4C=Impaired but not by a pollutant (no TMDL required), 5=Impaired+TMDL needed.',
         'designatedUse': 'Designated use being assessed: Aquatic Life, Recreation, Fish Consumption, Water Supply, Shellfish Harvesting, etc.',
         'attainment': 'Whether designated use is met: "Not Supporting", "Fully Supporting", "Not Assessed", "Threatened".',
         'cause': 'Specific pollutant or stressor causing impairment (e.g. FECAL COLIFORM, PHOSPHORUS, MERCURY IN FISH TISSUE). NULL if not impaired.',
         'source': 'Probable source of impairment (e.g. Municipal point source, Urban runoff). NULL if not impaired.',
-        'tmdlId': 'TMDL document identifier if a cleanup plan exists. NULL means no plan approved.',
-        'hasTmdl': 'Derived: 1 if category is 4A, 4B, or 4C (impaired but has some plan); 0 otherwise.',
+        'tmdlId': 'TMDL document identifier if a cleanup plan exists. NULL means none on record.',
+        'hasTmdl': 'Derived: 1 if category is 4A (all required TMDLs completed); 0 otherwise. For the share of waters with a cleanup plan, divide by categories 4A + 5 only: 4C waters need no TMDL. Category 5 waters can have a TMDL for some pollutants (see tmdlId).',
     },
     'CSO_303d_Mapping': {
         'csoWaterBody': 'ALL CAPS waterBody value from MAEEADP_CSO. Joins on MAEEADP_CSO.waterBody.',
