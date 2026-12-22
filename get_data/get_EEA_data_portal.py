@@ -14,28 +14,27 @@ as a genuine server error — retrying would just waste time.
 
 CSO data is handled separately in get_eea_dp_cso.py because it uses a different API.
 
-Incremental fetching
---------------------
-Three tables support date-range filtering via query parameters discovered in April 2026:
-  - drinkingWater:  FromCollectedDate=YYYY-MM-DD  (date col: CollectedDate)
-  - inspection:     FromInspectionDate=YYYY-MM-DD (date col: InspectionDate)
-  - enforcement:    FromEnforcementDate=YYYY-MM-DD (date col: EnforcementDate)
+Full and incremental fetches
+----------------------------
+permit, facility, inspection and enforcement are fetched in full every time (one or two
+requests each). drinkingWater (~3.9 million rows) is fetched incrementally: rows dated in
+the last DRINKING_WATER_WINDOW_DAYS are re-fetched with FromCollectedDate and replace the
+cached rows for that stretch.
 
-For these tables we load the existing local CSV (or GCS copy for drinkingWater), find
-the max date, and fetch only records from that date onward (inclusive, to catch records
-submitted after the previous pull).  Rows on the boundary date are dropped from the
-cache before merging to avoid duplicates.  A full fetch is used when no cache exists.
+Records arrive late: a lab result or inspection is often published weeks after its date.
+Between April and December 2026 this script fetched only records dated after the newest
+one it already had, and so never saw late ones (about three quarters of that period's
+drinking-water results, a third of its inspections). Never go back to a "newest date"
+cutoff. As a backstop, the merged row count is compared with the API's own total, and a
+shortfall triggers a full fetch (also available with --full).
 
 The API returns HTTP 500 instead of an empty list when a date filter matches zero records.
-We treat a non-OK response on the initial TotalCount request as "no new records" and
-fall back to the existing cache unchanged.
-
-permit and facility have no discovered date filter and are always fetched in full.
+For a filtered request that is treated as "no matching records"; for a full one it is an error.
 
 drinkingWater GCS flow
 ----------------------
 Because the full drinkingWater CSV lives only in GCS (too large to commit), the incremental
-flow is: gsutil cp (download) → append new rows → gsutil cp (re-upload).  If the download
+flow is: gsutil cp (download) → replace the recent window → gsutil cp (re-upload).  If the download
 fails (first run or GCS unavailable), we fall back to a full API fetch.
 
 Outputs (per table, e.g. 'permit'):
@@ -46,6 +45,7 @@ Outputs (per table, e.g. 'permit'):
   ../docs/data/ts_update_EEADP.yml      — timestamp of last run
 """
 
+import argparse
 import os
 import datetime
 import requests
@@ -58,15 +58,16 @@ import numpy as np
 ## API parameters
 ##########################
 
-API_ROOT = 'http://eeaonline.eea.state.ma.us/EEA/DataLake/V1.0/DataLakeAPI/'
+API_ROOT = 'https://eeaonline.eea.state.ma.us/EEA/DataLake/V1.0/DataLakeAPI/'
 API_TABLES = ['permit', 'facility', 'inspection', 'enforcement', 'drinkingWater']
 
-# Tables with date-filter support: {table: (filter_param, date_col_in_csv)}
-INCREMENTAL_TABLES = {
-	'inspection':   ('FromInspectionDate',  'InspectionDate'),
-	'enforcement':  ('FromEnforcementDate', 'EnforcementDate'),
-	'drinkingWater': ('FromCollectedDate',  'CollectedDate'),
-}
+DRINKING_WATER_FILTER = 'FromCollectedDate'
+DRINKING_WATER_DATE = 'CollectedDate'
+DRINKING_WATER_WINDOW_DAYS = 730
+# Refetched window may be this much smaller than the cached one before we refuse it
+MAX_WINDOW_SHRINK = 0.05
+# Merged table may be this much smaller than the API's total before a full refetch
+MAX_SHORTFALL = 0.001
 
 ##########################
 ## Function definitions
@@ -94,16 +95,13 @@ def _make_session() -> requests.Session:
 	return session
 
 
-def _get_max_date(csv_path: str, date_col: str) -> str | None:
-	"""Return the max date in date_col of csv_path as YYYY-MM-DD, or None."""
-	try:
-		df = pd.read_csv(csv_path, usecols=[date_col])
-		max_val = pd.to_datetime(df[date_col], errors='coerce').max()
-		if pd.isna(max_val):
-			return None
-		return max_val.strftime('%Y-%m-%d')
-	except (FileNotFoundError, ValueError, KeyError):
+def _total_count(session: requests.Session, table_name: str, filter_qs: str = '') -> int | None:
+	"""Number of rows the API holds for a table, or None if it gives no count."""
+	r = session.get(API_ROOT + table_name + '?_end=1&_start=0' + filter_qs,
+					headers=REQ_HEADER, timeout=120)
+	if not r.ok or 'TotalCount' not in r.json():
 		return None
+	return r.json()['TotalCount']
 
 
 def query_iterate(table_name: str, req_size: int = 100000, verbose: bool = True,
@@ -126,16 +124,11 @@ def query_iterate(table_name: str, req_size: int = 100000, verbose: bool = True,
 	mode = f'filtered {filter_param}={filter_val}' if filter_qs else 'full'
 	print(f'{table_name}: {mode} fetch')
 
-	# Get total row count (with filter applied).
-	size_url = API_ROOT + table_name + '?_end=1&_start=0' + filter_qs
-	r = session.get(size_url, headers=REQ_HEADER, timeout=120)
-	if not r.ok or 'TotalCount' not in r.json():
-		# API returns 500 with no 'TotalCount' when filter matches zero records.
-		print(f'  {table_name}: no records match filter (HTTP {r.status_code}); returning empty')
-		return pd.DataFrame()
-
-	table_size = r.json()['TotalCount']
-	if table_size == 0:
+	table_size = _total_count(session, table_name, filter_qs)
+	if not table_size:
+		if not filter_qs:
+			raise RuntimeError(f'{table_name}: the API returned no row count for the full table')
+		print(f'  {table_name}: no records match filter; returning empty')
 		return pd.DataFrame()
 	print(f'  {table_name}: {table_size:,} rows to fetch')
 
@@ -154,73 +147,70 @@ def query_iterate(table_name: str, req_size: int = 100000, verbose: bool = True,
 		r.raise_for_status()
 		dfs.append(pd.DataFrame(r.json()['Items']))
 
-	return pd.concat(dfs, ignore_index=True)
+	result = pd.concat(dfs, ignore_index=True)
+	if len(result) < table_size:
+		raise RuntimeError(f'{table_name}: got {len(result):,} of {table_size:,} rows')
+	return result
 
 
-def fetch_incremental(table_name: str, csv_path: str, filter_param: str,
-					  date_col: str) -> tuple[pd.DataFrame, bool]:
-	"""Load cached CSV and fetch only records newer than the max cached date.
+def merge_window(cached: pd.DataFrame, fresh: pd.DataFrame, date_col: str,
+				 start: pd.Timestamp) -> pd.DataFrame:
+	"""Replace cached rows dated on or after start with the freshly fetched ones.
 
-	Returns (dataframe, is_incremental).  is_incremental=False means we fell
-	back to a full fetch because no cache was available.
+	Cached rows with no usable date are kept: a date filter never returns them.
 	"""
-	max_date = _get_max_date(csv_path, date_col)
-	if max_date is None:
-		print(f'  {table_name}: no cache found; running full fetch')
-		return query_iterate(table_name), False
+	cached, fresh = cached.copy(), fresh.copy()
+	# One dtype for both, or the CSV gets mixed date formats that fail to parse later
+	cached[date_col] = pd.to_datetime(cached[date_col], format='mixed', errors='coerce')
+	if not fresh.empty:
+		fresh[date_col] = pd.to_datetime(fresh[date_col], format='ISO8601', errors='coerce')
+	in_window = cached[date_col] >= start
+	if len(fresh) < (1 - MAX_WINDOW_SHRINK) * in_window.sum():
+		raise RuntimeError(f'Refetch since {start.date()} returned {len(fresh):,} rows, but '
+						   f'{in_window.sum():,} are cached; keeping the cached table')
+	return pd.concat([cached[~in_window], fresh], ignore_index=True)
 
-	print(f'  {table_name}: cache through {max_date}; fetching from {max_date} (inclusive)')
-	new_data = query_iterate(table_name, filter_param=filter_param, filter_val=max_date)
 
-	existing = pd.read_csv(csv_path)
-	# Drop boundary-date rows from cache — they're included in the fresh fetch.
-	existing[date_col] = pd.to_datetime(existing[date_col], errors='coerce')
-	cutoff = pd.to_datetime(max_date).date()
-	existing = existing[existing[date_col].dt.date < cutoff]
-
-	if new_data.empty:
-		print(f'  {table_name}: no new records; using cache as-is')
-		return pd.read_csv(csv_path), True
-
-	# Normalize the new data's date column to datetime so the concatenated column
-	# has a single dtype.  Otherwise existing (datetime64) + new (object/strings)
-	# gives an object column with mixed serializations on CSV write — pd.to_datetime
-	# infers format from the first row and silently NaTs the rest downstream.
-	new_data[date_col] = pd.to_datetime(new_data[date_col], format='ISO8601', errors='coerce')
-
-	combined = pd.concat([existing, new_data], ignore_index=True)
-	print(f'  {table_name}: appended {len(new_data):,} new rows (total {len(combined):,})')
-	return combined, True
+def fetch_drinking_water(cache_path: str | None, full: bool = False) -> pd.DataFrame:
+	"""Return the drinkingWater table: cache plus a refetched recent window, or a
+	full fetch if there is no cache, full is set, or the merged table is short."""
+	table = 'drinkingWater'
+	if full or cache_path is None:
+		return query_iterate(table)
+	start = pd.Timestamp(datetime.date.today() - datetime.timedelta(days=DRINKING_WATER_WINDOW_DAYS))
+	cached = pd.read_csv(cache_path, low_memory=False)
+	fresh = query_iterate(table, filter_param=DRINKING_WATER_FILTER,
+						  filter_val=start.strftime('%Y-%m-%d'))
+	merged = merge_window(cached, fresh, DRINKING_WATER_DATE, start)
+	print(f'  {table}: {len(cached):,} cached rows -> {len(merged):,} after refetching since {start.date()}')
+	total = _total_count(_make_session(), table)
+	if total and len(merged) < (1 - MAX_SHORTFALL) * total:
+		print(f'::warning::{table}: {len(merged):,} rows, but the API has {total:,}; fetching in full')
+		return query_iterate(table)
+	return merged
 
 
 def main():
 	"""Query for data, persist it, and report the update."""
 
-	table_data = {}
+	parser = argparse.ArgumentParser()
+	parser.add_argument('--full', action='store_true',
+						help='Fetch drinkingWater in full instead of the recent window')
+	args = parser.parse_args()
 
-	# --- permit and facility: always full fetch (no date filter available) ---
-	for tab in ['permit', 'facility']:
-		table_data[tab] = query_iterate(tab)
+	table_data = {tab: query_iterate(tab) for tab in API_TABLES if tab != 'drinkingWater'}
 
-	# --- inspection and enforcement: incremental via date filter ---
-	for tab in ['inspection', 'enforcement']:
-		filter_param, date_col = INCREMENTAL_TABLES[tab]
-		csv_path = f'../docs/data/EEADP_{tab}.csv'
-		table_data[tab], _ = fetch_incremental(tab, csv_path, filter_param, date_col)
-
-	# --- drinkingWater: incremental via GCS cache + date filter ---
-	filter_param, date_col = INCREMENTAL_TABLES['drinkingWater']
+	# --- drinkingWater: GCS cache + refetched window ---
 	dw_local = 'EEADP_drinkingWater.csv'
 	gcs_path = f'gs://openamend-data/{dw_local}'
-
-	print('drinkingWater: downloading existing data from GCS...')
-	gcs_rc = os.system(f'gsutil cp {gcs_path} {dw_local}')
-	if gcs_rc == 0 and os.path.exists(dw_local):
-		table_data['drinkingWater'], _ = fetch_incremental(
-			'drinkingWater', dw_local, filter_param, date_col)
-	else:
-		print('  drinkingWater: GCS download failed; running full fetch')
-		table_data['drinkingWater'] = query_iterate('drinkingWater')
+	cache_path = None
+	if not args.full:
+		print('drinkingWater: downloading existing data from GCS...')
+		if os.system(f'gsutil cp {gcs_path} {dw_local}') == 0 and os.path.exists(dw_local):
+			cache_path = dw_local
+		else:
+			print('  drinkingWater: GCS download failed; running full fetch')
+	table_data['drinkingWater'] = fetch_drinking_water(cache_path, args.full)
 
 	# --- Write outputs ---
 	for tab in API_TABLES:

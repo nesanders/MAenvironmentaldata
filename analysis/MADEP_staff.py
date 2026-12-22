@@ -97,10 +97,13 @@ def generate_charts(engine, prefix=''):
 
 
 	from scipy.stats import pearsonr
-	pr = pearsonr(s_data_g.loc[years].values, (f_data['DEPAdministration_inf'].loc[years]/1e6).values)
+	# The most recent years have no inflation-adjusted budget yet (no SSA wage index)
+	budget = (f_data['DEPAdministration_inf'].reindex(years)/1e6).dropna()
+	pr = pearsonr(s_data_g.loc[budget.index].values, budget.values)
 	with open('../docs/data/facts_DEPstaff.yml', 'w') as f:
 		f.write('cor_staff_funding: %0.0f'%(pr[0]*100)+'\n')
-		f.write('cor_staff_funding_p: %0.2f'%(pr[1]*100)+'\n')
+		f.write('cor_staff_funding_p: %0.2g'%pr[1]+'\n')
+		f.write('cor_staff_funding_last_year: %d'%budget.index.max()+'\n')
 
 
 

@@ -2,7 +2,10 @@
 
 Checks for each dataset:
   - Required columns are present
+  - Required columns are not entirely empty
   - Row count has not decreased vs. the last recorded run (data_stats.yml)
+
+Whether the data makes sense is a separate question: see data_checks.py.
 
 On success: updates data_stats.yml with new row counts.
 On failure: exits with code 1 so the CI workflow stops before committing.
@@ -108,6 +111,7 @@ OPTIONAL_DATASETS = {
 # Allow small row decreases (%) due to data source updates, API changes, etc.
 # Only datasets prone to churn (EEA portal data) get tolerance; others must stay stable.
 ROW_DECREASE_TOLERANCE_PCT = {
+    'EEADP_CSO.csv': 1.0,         # operators withdraw or replace reports
     'EEADP_permit.csv': 1.0,      # EEA API may drop/merge permits
     'EEADP_facility.csv': 1.0,    # EEA API may drop/merge facilities
     'EEADP_inspection.csv': 1.0,  # EEA API data source updates
@@ -202,6 +206,14 @@ def validate() -> bool:
             failures.append(
                 f'MISSING COLUMNS in {filename}: {missing_cols}'
             )
+
+        # A renamed field in the source shows up as a column of blanks
+        present = [c for c in required_cols if c in actual_cols]
+        if present:
+            values = pd.read_csv(path, usecols=present, low_memory=False)
+            empty = [c for c in present if values[c].isna().all()]
+            if empty:
+                failures.append(f'EMPTY COLUMNS in {filename}: {empty}')
 
         # Row count (re-read with data)
         try:

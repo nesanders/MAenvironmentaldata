@@ -25,6 +25,7 @@ import re as _re
 from sqlalchemy import create_engine
 import os
 from generate_semantic_context import generate_semantic_context
+import data_corrections
 import export_parquet
 import shutil
 
@@ -127,7 +128,9 @@ if __name__ == '__main__':
 	data_csv['MAEEADP_Permit'] = pd.read_csv('../docs/data/EEADP_permit.csv')
 	data_csv['EPA_EJSCREEN_2017'] = pd.read_csv('../docs/data/EPA_EJSCREEN_MA_2017.csv')
 	data_csv['EPA_EJSCREEN_2023'] = pd.read_csv('../docs/data/EPA_EJSCREEN_MA_2023.csv')
-	data_csv['MAEEADP_CSO'] = pd.read_csv('../docs/data/EEADP_CSO.csv')
+	data_csv['MAEEADP_CSO'] = data_corrections.clean_cso(pd.read_csv('../docs/data/EEADP_CSO.csv'))
+	print(f"MAEEADP_CSO: impossible values removed from "
+	      f"{data_csv['MAEEADP_CSO']['dataCorrections'].notna().sum()} rows")
 	## Fill in missing outfall lat/lon from the state permittee-and-outfall list
 	## (only ~9% of EEA API records include coordinates; the xlsx has the rest)
 	df_outfall_coords = pd.read_excel('../docs/data/ma_permittee-and-outfall-lists.xlsx', 'CSO Outfalls') \
@@ -189,6 +192,7 @@ if __name__ == '__main__':
 		'FORT POINT CHANNEL':                               'CHARLES',
 		'FRENCH STREAM':                                    'FRENCH',
 		'GREENWOOD CREEK':                                  'IPSWICH',
+		'GLOUCESTER HARBOR':                                'NORTH COAST',
 		'HARBOR COVE':                                      'NORTH COAST',
 		'HOUSATONIC RIVER':                                 'HOUSATONIC',
 		'INNER HARBOR':                                     'MYSTIC',
@@ -228,6 +232,10 @@ if __name__ == '__main__':
 	data_csv['CSO_WatershedMapping'] = pd.DataFrame(
 		list(_CSO_WATERSHED_MAP.items()), columns=['waterBody', 'watershed']
 	)
+
+	_unmapped = set(data_csv['MAEEADP_CSO']['waterBody'].dropna()) - set(_CSO_WATERSHED_MAP)
+	if _unmapped:
+		print(f'::warning::CSO waterbodies missing from _CSO_WATERSHED_MAP: {sorted(_unmapped)}')
 
 	## Load 303(d) Integrated List of Waters (all available cycles).
 	data_csv['EPA_303d_Impairments'] = pd.read_csv('../docs/data/EPA_303d_impairments.csv',
@@ -447,6 +455,8 @@ if __name__ == '__main__':
 		_cc = pd.read_csv(_lobbying_campaign_path, index_col=0)
 		if 'entity_name' in _cc.columns:
 			_cc['entity_name_norm'] = _cc['entity_name'].map(_normalize_entity)
+		if 'date' in _cc.columns:
+			_cc['date'] = _cc['date'].map(data_corrections.four_digit_year)
 		data_csv['MA_Lobbying_CampaignContributions'] = _cc
 		print(f"MA_Lobbying_CampaignContributions: {len(data_csv['MA_Lobbying_CampaignContributions'])} rows")
 	if os.path.exists(_lobbying_expenses_path):

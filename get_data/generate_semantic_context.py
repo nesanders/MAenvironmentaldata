@@ -315,7 +315,8 @@ COLUMN_NOTES = {
     'MAEEADP_CSO': {
         'waterBody': 'ALL CAPS (e.g. MYSTIC RIVER, CHARLES RIVER). Use UPPER() for filtering.',
         'municipality': 'ALL CAPS town name (e.g. BOSTON, CAMBRIDGE). Use UPPER() for filtering.',
-        'volumnOfEvent': 'Discharge volume in gallons. Source data uses this misspelled name; volumeOfEvent is an alias with identical values — prefer volumeOfEvent in new queries.',
+        'volumnOfEvent': 'Discharge volume in gallons. Source data uses this misspelled name; volumeOfEvent is an alias with identical values — prefer volumeOfEvent in new queries. NULL where the reported value was a placeholder (see dataCorrections).',
+        'dataCorrections': 'NULL for almost all rows. Otherwise lists impossible reported values (placeholder volumes, rainfall over 20 inches, coordinates outside Massachusetts) that were set to NULL, with the original value.',
         'volumeOfEvent': 'Discharge volume in gallons. Correctly-spelled alias for volumnOfEvent.',
         'permiteeName': 'Operator name, ALL CAPS. Spelled permiteeName (ONE "t"; there is no permitteeName column). '
                         'e.g. CITY OF NEW BEDFORD, MASSACHUSETTS WATER RESOURCES AUTHORITY.',

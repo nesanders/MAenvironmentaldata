@@ -50,6 +50,9 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements-ci.txt
 
+      - name: Run data check and fetch tests
+        run: pytest tests/test_data_checks.py -v
+
       - name: Build AMEND.db (no upload)
         working-directory: get_data
         run: python assemble_db.py --no-upload

@@ -13,21 +13,15 @@ Key implementation notes:
   - Timestamps are ISO 8601 but may or may not include milliseconds; use format='ISO8601'.
   - The API returns a lowercase 'year' column; we drop it to avoid a case-insensitive
     name collision with our added 'Year' column when writing to SQLite.
-  - Date-filtered queries (IncidentFromDate) work correctly when records exist, but
-    the API returns HTTP 500 instead of an empty list when zero records match.  We
-    treat a 500 on the first page of a filtered query as "no new records" and fall
-    back to the existing cache unchanged.
 
-Incremental fetching:
-  When a cached CSV exists, we load it, find the max incidentDate, and fetch only
-  records from that date onward (inclusive, to catch records that arrived after the
-  last pull).  Cached rows on the boundary date are dropped before merging and the
-  result is deduplicated on incidentId; rows with no incidentDate ("No Events for
-  the month" reports) are kept.  A full fetch is used when no cache exists.
+Every run fetches the whole table (about 20 requests) and checks it against the API's own
+rowCount. "Verified Data Reports" are filed about 25 days after the incident, some more
+than a year later, so fetching only what is newer than the newest incident misses most of
+them: that is what this script did from April to December 2026.
 
 Example API URL:
   https://eeaonline.eea.state.ma.us/dep/CSOAPI/api/Incident/GetIncidentsBySearchFields/
-    ?IncidentFromDate=01/04/2026&pageNumber=1&pageSize=50
+    ?pageNumber=1&pageSize=1000
 
 Outputs:
   ../docs/data/EEADP_CSO.csv         — full CSO incident table
@@ -35,12 +29,17 @@ Outputs:
   ../docs/data/ts_update_EEADP_CSO.yml — timestamp of last run
 """
 
-import requests
 import datetime
+
 import pandas as pd
+import requests
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
+
+PAGE_SIZE = 1000
 
 PORTAL_URL = 'https://eeaonline.eea.state.ma.us/portal/dep/cso-data-portal/'
-API_BASE_URL = 'https://eeaonline.eea.state.ma.us/dep/CSOAPI/api/Incident/GetIncidentsBySearchFields/?pageSize=50&'
+API_BASE_URL = 'https://eeaonline.eea.state.ma.us/dep/CSOAPI/api/Incident/GetIncidentsBySearchFields/'
 
 REQ_HEADER = {
     'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
@@ -51,7 +50,10 @@ REQ_HEADER = {
 
 
 def _make_session() -> requests.Session:
-    return requests.Session()
+    session = requests.Session()
+    retry = Retry(total=5, backoff_factor=2, status_forcelist=[429, 500, 502, 503, 504])
+    session.mount('https://', HTTPAdapter(max_retries=retry))
+    return session
 
 
 def update_query_time():
@@ -60,49 +62,28 @@ def update_query_time():
         f.write('updated: ' + str(datetime.datetime.now()).split('.')[0] + '\n')
 
 
-def _query_page(session: requests.Session, page: int, query_params: dict[str, str] | None = None) -> pd.DataFrame | None:
-    """Query for and return a single page of API results, or None if empty.
-
-    Returns None both for a normal empty page (end of results) and for an HTTP 500,
-    which the CSOAPI returns instead of an empty list when a filter matches no records.
-    """
-    print(f'Querying for page {page}')
-    if query_params is None:
-        query_params = {}
-    query_params['pageNumber'] = page
-    query_string = '&'.join(f'{key}={val}' for key, val in query_params.items())
-    r = session.get(API_BASE_URL + query_string, headers=REQ_HEADER)
-    if not r.ok or 'results' not in r.json():
-        return None
-    if len(r.json()['results']) > 0:
-        return pd.concat([pd.Series(c) for c in r.json()['results']], axis=1).T
-    else:
-        return None
-
-
-def run_query(session: requests.Session, from_date: str | None = None) -> pd.DataFrame:
-    """Page through API results and return a combined DataFrame.
-
-    from_date: optional MM/DD/YYYY string passed as IncidentFromDate.
-    """
-    if from_date:
-        print(f'Running incremental query from {from_date}')
-    else:
-        print('Running full query')
-    query_params: dict[str, str] = {}
-    if from_date:
-        query_params['IncidentFromDate'] = from_date
+def run_query(session: requests.Session) -> pd.DataFrame:
+    """Fetch every report. Raises if any page fails or the result is incomplete, so a
+    partial download never replaces the published table."""
+    rows: list[dict] = []
     page = 1  # CSOAPI is 1-indexed
-    result_dfs = []
     while True:
-        df = _query_page(session, page, query_params)
-        if df is None:
+        r = session.get(API_BASE_URL, headers=REQ_HEADER, timeout=120,
+                        params={'pageSize': PAGE_SIZE, 'pageNumber': page})
+        r.raise_for_status()
+        body = r.json()
+        rows.extend(body['results'])
+        print(f"Page {page} of {body['pageCount']}: {len(rows):,} of {body['rowCount']:,} reports")
+        if page >= body['pageCount']:
             break
-        result_dfs.append(df)
         page += 1
-    if not result_dfs:
-        return pd.DataFrame()
-    return pd.concat(result_dfs)
+    df = pd.DataFrame(rows)
+    if df.empty:
+        raise RuntimeError('CSO API returned no reports')
+    df = df.drop_duplicates(subset='incidentId', keep='last').reset_index(drop=True)
+    if len(df) < body['rowCount']:
+        raise RuntimeError(f"CSO API reports {body['rowCount']:,} rows but returned {len(df):,}")
+    return df
 
 
 def _parse_dates(df: pd.DataFrame) -> pd.DataFrame:
@@ -112,62 +93,6 @@ def _parse_dates(df: pd.DataFrame) -> pd.DataFrame:
     # to avoid duplicate column names (case-insensitive collision in SQLite).
     df.drop(columns=[c for c in df.columns if c.lower() == 'year'], inplace=True)
     df['Year'] = df['incidentDate'].apply(lambda x: x.year)
-    return df
-
-
-def get_data() -> pd.DataFrame:
-    """Fetch CSO data incrementally when a cached CSV exists, otherwise full fetch."""
-    csv_path = '../docs/data/EEADP_CSO.csv'
-    from_date: str | None = None
-    existing: pd.DataFrame | None = None
-
-    try:
-        existing = pd.read_csv(csv_path, index_col=0)
-        existing['incidentDate'] = pd.to_datetime(existing['incidentDate'], format='ISO8601')
-        # submittedDate must also be parsed here (not just incidentDate): leaving it
-        # as a raw string column means pd.concat([existing, new_df]) below produces
-        # a mixed object column (raw CSV strings next to real Timestamps from
-        # _parse_dates), which the write-side normalization can't safely re-parse.
-        existing['submittedDate'] = pd.to_datetime(existing['submittedDate'], format='ISO8601')
-        max_date = existing['incidentDate'].max()
-        # The CSOAPI parses IncidentFromDate as DD/MM/YYYY (day-first), NOT the
-        # US-style MM/DD/YYYY. Sending month-first silently filters from the wrong
-        # month when the day is <= 12, and returns HTTP 500 (invalid month) when the
-        # day is > 12 — which run_query() swallows as "no new records", silently
-        # freezing the dataset (this stalled CSO updates at 2026-04-19 for months).
-        from_date = max_date.strftime('%d/%m/%Y')
-        # Drop cached rows on the boundary date — the API refetch will include them.
-        # Keep rows with no incidentDate ("No Events for the month" reports): a bare
-        # `< max_date` comparison is False for NaT, so these were silently deleted on
-        # every incremental run, and the date-filtered refetch doesn't reliably
-        # return them. Duplicates are removed by incidentId after the merge.
-        existing = existing[existing['incidentDate'].isna()
-                            | (existing['incidentDate'].dt.date < max_date.date())].copy()
-        print(f'  Cached data through {max_date.date()}; fetching from {from_date} (inclusive)')
-    except FileNotFoundError:
-        print('  No cache found; running full query')
-
-    session = _make_session()
-    raw = run_query(session, from_date=from_date)
-
-    if raw.empty:
-        # API returned 500 (no-records) or genuinely empty; use cache as-is.
-        print('  No new records returned; using existing cache unchanged.')
-        if existing is not None:
-            # Restore the boundary rows we dropped before returning
-            full_existing = pd.read_csv('../docs/data/EEADP_CSO.csv', index_col=0)
-            return full_existing
-        # No cache and no data — nothing to write.
-        raise RuntimeError('CSO API returned no data and no cache exists.')
-
-    new_df = _parse_dates(raw)
-
-    if existing is not None:
-        df = pd.concat([existing, new_df], ignore_index=True)
-        df = df.drop_duplicates(subset='incidentId', keep='last').reset_index(drop=True)
-    else:
-        df = new_df
-
     return df
 
 
@@ -194,7 +119,7 @@ def write_data(df: pd.DataFrame):
 
 
 def main():
-    all_data = get_data()
+    all_data = _parse_dates(run_query(_make_session()))
     write_data(all_data)
     update_query_time()
 
