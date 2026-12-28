@@ -1,5 +1,5 @@
 # AMEND Database Semantic Context
-Generated: 2026-12-22
+Generated: 2026-12-28
 
 ## Global Data Notes
 
@@ -430,7 +430,7 @@ CalendarYear	EmployeeName	JobTitle	Earnings	JobType	JobLevel	Seniority	name_firs
 
 ---
 
-### MADEP_staff_Comptroller (15,443 rows)
+### MADEP_staff_Comptroller (15,450 rows)
 MassDEP staffing data from MA Comptroller payroll via SODA API (more recent, updated weekly). Each row is one employee-year. Key fields: year, name_first, name_last, position_title, pay_total_actual, pay_base_actual.
 
 ```sql
@@ -444,9 +444,9 @@ CREATE TABLE "MADEP_staff_Comptroller" (
 
 /* 3 rows from MADEP_staff_Comptroller:
 bargaining_group_title	contract	department_division	department_location_zip_code	name_first	name_last	pay_base_actual	pay_buyout_actual	pay_overtime_actual	pay_total_actual	position_title	position_type
-MOSES - Engineers/Scientists	MOSES - Engineers/Scientists (09)	DEPARTMENT OF ENVIRONMENTAL PROTECTION …	01608-2022	Stephen	Majkut	17360.51	0.0	0.0	17360.51	Environmental Engineer III	Full Time Employee
-MOSES - Engineers/Scientists	MOSES - Engineers/Scientists (09)	DEPARTMENT OF ENVIRONMENTAL PROTECTION …	01608-2022	Stephen	Majkut	55134.42	0.0	0.0	55134.42	Environmental Engineer III	Full Time Employee
-MOSES - Engineers/Scientists	MOSES - Engineers/Scientists (09)	DEPARTMENT OF ENVIRONMENTAL PROTECTION …	01606	Stephen	Majkut	25190.5	0.0	0.0	25190.5	Environmental Engineer III	Part Time Employee
+MOSES - Engineers/Scientists	MOSES - Engineers/Scientists (09)	DEPARTMENT OF ENVIRONMENTAL PROTECTION …	01887-2941	Kevin	Brander	79412.58	0.0	0.0	79412.58	Environmental Engineer V	Full Time Employee
+MOSES - Engineers/Scientists	MOSES - Engineers/Scientists (09)	DEPARTMENT OF ENVIRONMENTAL PROTECTION …	01887-2941	Kevin	Brander	82083.98	0.0	0.0	82083.98	Environmental Engineer V	Full Time Employee
+MOSES - Engineers/Scientists	MOSES - Engineers/Scientists (09)	DEPARTMENT OF ENVIRONMENTAL PROTECTION …	01887-2941	Kevin	Brander	85320.19	0.0	0.0	85320.19	Environmental Engineer V	Full Time Employee
 */
 
 **Column notes:**
@@ -460,7 +460,7 @@ MOSES - Engineers/Scientists	MOSES - Engineers/Scientists (09)	DEPARTMENT OF ENV
 
 ---
 
-### MAEEADP_CSO (20,197 rows)
+### MAEEADP_CSO (20,281 rows)
 EEA Data Portal: Combined Sewer Overflow (CSO) and Sanitary Sewer Overflow (SSO) discharge incidents reported to MassDEP. Each row is one discharge event at a specific outfall. Key fields: waterBody, municipality, volumeOfEvent / volumnOfEvent (gallons), latitude/longitude, incidentDate, Year. IMPORTANT: Data spans June 2022 to present — years available: 2022, 2023, 2024, 2025, 2026. Do NOT assume data ends in an earlier year; always query the full range and check MAX(Year) if unsure.
 
 ```sql
@@ -497,7 +497,7 @@ aa1211f5-79ee-4cac-9951-bdf83e2ab388	22000141	2022-07-28 00:00:00	1:00	PM	Public
 - `amPm`: ALL CAPS. PM, AM
 - `reporterClass`: Verified Data Report, Public Notification Report, No Events for the month
 - `permiteeClass`: CSO, Non-CSO
-- `permiteeId`: ALL CAPS. MA0100781, MA0100382, MA0101613, MA0101630, MA0100633, MA0101508, MA0101621, MA0101192, MA0100552, MA0103284, MA0100986, MA0101974, ... (44 total)
+- `permiteeId`: ALL CAPS. MA0100781, MA0100382, MA0101613, MA0101630, MA0100633, MA0101508, MA0101621, MA0101192, MA0103284, MA0100552, MA0100986, MA0101974, ... (44 total)
 - `reportingType`: Initial-Ceased, Initial-Ongoing, Ongoing, Ceased
 
 ---
@@ -524,7 +524,7 @@ Year	PWSName	ContaminantGroup	RaworFinished	Result
 
 ---
 
-### MAEEADP_Enforcement (56,607 rows)
+### MAEEADP_Enforcement (56,611 rows)
 EEA Data Portal: MassDEP enforcement actions against regulated entities, 1996–present. Each row is one action. Key fields: Town, Program, EnforcementType, PenaltyAssessed, FacilityId, FacilityName, EnforcementDate. Use with MAEEADP_Facility via FacilityId.
 
 ```sql
@@ -551,7 +551,7 @@ Id	Town	Program	EnforcementType	PenaltyAssessed	FacilityId	FacilityName	Enforcem
 
 ---
 
-### MAEEADP_Facility (53,855 rows)
+### MAEEADP_Facility (53,866 rows)
 EEA Data Portal: Regulated facilities tracked by MassDEP/EEA. Key fields: Id (joins to FacilityId in other tables), Town, FacilityType, FacilityName, Program, Active.
 
 ```sql
@@ -577,7 +577,7 @@ Id	StreetName	Town	FacilityType	FacilityName	Program	ProgramSpecificId	Active
 
 ---
 
-### MAEEADP_Inspection (86,023 rows)
+### MAEEADP_Inspection (86,025 rows)
 EEA Data Portal: MassDEP inspection records for regulated facilities. Key fields: Town, Program, FacilityId, FacilityName, InspectionType, InspectionDate.
 
 ```sql
@@ -603,7 +603,7 @@ Id	Town	Program	FacilityId	FacilityName	InspectionType	InspectionDate
 
 ---
 
-### MAEEADP_Permit (101,144 rows)
+### MAEEADP_Permit (103,961 rows)
 EEA Data Portal: Environmental permits issued by MassDEP. Key fields: Town, PermitType, Subtype, Program, Status, FacilityId, FacilityName, FinalDecisionDate.
 
 ```sql
@@ -617,8 +617,8 @@ CREATE TABLE "MAEEADP_Permit" (
 /* 3 rows from MAEEADP_Permit:
 Id	FacilityName	PermitNumber	PermitType	Subtype	Program	StreetName	Town	Status	FacilityId	FinalDecisionDate	DateApplied
 EEA00PES000000009H	KEVIN JAMES BUCKLAND	AL-0023695	AL	PESTICIDE CREDENTIAL	PESTICIDE	6 SHARON LANE	SANDWICH	Active	NULL	2025-10-29T10:29:20	NULL
-EEA00PES00000000BO	STEVEN F LINDBERG	AL-0024786	AL	PESTICIDE CREDENTIAL	PESTICIDE	114 CEDAR ST.	HOLLISTON	Active	NULL	2024-12-29T20:07:51	NULL
-EEA00PES00000000L6	THEODORE   STAVROPOULOS	AL-0028475	AL	PESTICIDE CREDENTIAL	PESTICIDE	35 RESERVOIR ROAD	MILFORD	Active	NULL	2025-10-16T06:17:43	NULL
+EEA00PES00000000BO	STEVEN F LINDBERG	AL-0024786	AL	PESTICIDE CREDENTIAL	PESTICIDE	114 CEDAR ST.	HOLLISTON	Active	NULL	2026-06-28T10:44:43	NULL
+EEA00PES00000000L6	THEODORE   STAVROPOULOS	AL-0028475	AL	PESTICIDE CREDENTIAL	PESTICIDE	35 RESERVOIR ROAD	MILFORD	Active	NULL	2026-10-27T19:02:33	NULL
 */
 
 **Column notes:**
@@ -937,7 +937,7 @@ year	lobbyist_name	entity_name	salary	entity_name_norm
 
 ---
 
-### MA_precipitation_daily (9,853 rows)
+### MA_precipitation_daily (9,859 rows)
 Daily precipitation averages across Massachusetts weather stations (NOAA ACIS). Key fields: date (YYYY-MM-DD), precip_in_avg (inches), n_stations.
 
 ```sql
